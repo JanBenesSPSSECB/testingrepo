@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Adventní kalendář</title>
+<style>
+:root{--bg1:#0b1d3a;--bg2:#143a2e;--gold:#ffd54a;--panel:rgba(10,20,40,.78);--text:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{min-height:100%;margin:0;color-scheme:dark}
+body{background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--text);font-family:"Trebuchet MS",system-ui,sans-serif;display:flex;justify-content:center}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{position:relative;z-index:1;width:100%;max-width:420px;padding:28px 18px 40px;text-align:center}
+.tree{font-size:56px;filter:drop-shadow(0 0 14px rgba(255,213,74,.5))}
+h1{margin:6px 0 2px;font-size:30px;color:var(--gold);text-shadow:0 2px 10px rgba(0,0,0,.5)}
+.sub{margin:0 0 22px;opacity:.85}
+.stats{display:flex;gap:12px;justify-content:center;margin-bottom:22px}
+.stat{flex:1;background:var(--panel);border:2px solid rgba(255,213,74,.55);border-radius:20px;padding:16px 8px;box-shadow:0 0 24px rgba(255,213,74,.15)}
+.stat .n{font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
+.stat .l{font-size:13px;opacity:.75;margin-top:4px}
+.coin{display:inline-block;width:.9em;height:.9em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b800 60%,#b57d00);border:2px solid #a66f00;box-sizing:border-box;position:relative}
+.coin::after{content:"";position:absolute;inset:22%;border-radius:50%;border:2px solid rgba(166,111,0,.6);box-sizing:border-box}
+.btn{display:block;width:100%;box-sizing:border-box;padding:16px 20px;font-size:20px;font-weight:700;border-radius:36px;text-decoration:none;text-align:center;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;box-shadow:0 6px 20px rgba(240,168,28,.4);animation:glow 2s infinite}
+@keyframes glow{50%{box-shadow:0 6px 30px rgba(255,213,74,.75)}}
+.btn[aria-disabled="true"]{background:#5b6270;color:#aab0bb;box-shadow:none;animation:none;cursor:not-allowed;pointer-events:none}
+.msg{margin:12px 0 26px;font-size:14px;opacity:.85;min-height:20px}
+.hist{background:var(--panel);border-radius:18px;padding:12px 14px;text-align:left}
+.hist h2{margin:0 0 8px;font-size:16px;color:var(--gold)}
+.hist ul{list-style:none;margin:0;padding:0}
+.hist li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.1);font-size:15px}
+.hist li:first-child{border-top:0}
+.empty{opacity:.6;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<main>
+  <div class="tree">🎄</div>
+  <h1>Adventní kalendář</h1>
+  <p class="sub">Každý den jedna zářivá hvězdička ✨</p>
+
+  <div class="stats">
+    <div class="stat"><div class="n"><span class="coin"></span><span id="coins">0</span></div><div class="l">coinů</div></div>
+    <div class="stat"><div class="n"><span>⭐</span><span id="stars">0</span></div><div class="l">hvězdiček</div></div>
+  </div>
+
+  <a id="play" class="btn" href="index1.html">Hrát dnešní hru 🎁</a>
+  <div class="msg" id="msg"></div>
+
+  <div class="hist"><h2>Moje dny</h2><ul id="list"></ul></div>
+</main>
+
+<script>
+(function(){
+function today(){var d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
+function read(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+var hist=read("advent_history_v1")||{};
+var t=read("advent_star_v1");               // dnešní výsledek (kompatibilita)
+if(t&&t.date&&!hist[t.date])hist[t.date]={score:t.score,coins:t.coins,star:t.star};
+var days=Object.keys(hist),coins=0,stars=0;
+days.forEach(function(d){coins+=hist[d].coins||0;stars+=hist[d].star||0;});
+
+function countUp(el,to){var t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/1000);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f);})(t0);}
+countUp(document.getElementById("coins"),coins);countUp(document.getElementById("stars"),stars);
+
+var played=!!hist[today()];
+var btn=document.getElementById("play"),msg=document.getElementById("msg");
+if(played){
+  btn.setAttribute("aria-disabled","true");btn.removeAttribute("href");btn.tabIndex=-1;
+  btn.textContent="Dnešní hvězdičku už máš ✓";
+  msg.textContent="Zítra se tady objeví další hra 🎅";
+}else{msg.textContent="Dnešní hvězdička na tebe čeká!";}
+
+var ul=document.getElementById("list");
+if(!days.length){ul.innerHTML='<li class="empty">Zatím žádná hvězdička. Pusť se do hry!</li>';}
+else{
+  function key(d){var p=d.split("-");return new Date(p[0],p[1]-1,p[2]).getTime();}
+  days.sort(function(a,b){return key(b)-key(a);}).forEach(function(d){
+    var p=d.split("-"),li=document.createElement("li");
+    li.innerHTML="<span>"+p[2]+". "+p[1]+".</span><span>"+hist[d].score+" b &nbsp;⭐</span>";
+    ul.appendChild(li);
+  });
+}
+
+/* sníh */
+var c=document.getElementById("snow"),x=c.getContext("2d"),W,H,f=[];
+function rs(){var r=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*r;c.height=H*r;x.setTransform(r,0,0,r,0,0);}
+addEventListener("resize",rs);rs();
+for(var i=0;i<80;i++)f.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,s:.02+Math.random()*.05});
+(function loop(){x.clearRect(0,0,W,H);x.fillStyle="rgba(255,255,255,.8)";
+  f.forEach(function(p,i){p.y+=p.s/60;p.x+=Math.sin(p.y*20+i)*.0003;if(p.y>1){p.y=0;p.x=Math.random();}
+    x.beginPath();x.arc(p.x*W,p.y*H,p.r,0,6.28);x.fill();});
+  requestAnimationFrame(loop);})();
+})();
+</script>
+</body>
+</html>
