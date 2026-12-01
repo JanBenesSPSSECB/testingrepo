@@ -63,7 +63,7 @@ h1{margin:6px 0 2px;font-size:30px;color:var(--gold);text-shadow:0 2px 10px rgba
 <div id="dbg"><div class="bar"><span>🛠 debug konzole</span><a id="dx">zavřít (Esc)</a></div><div id="out"></div><div class="line"><span>&gt;</span><input id="cin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="napiš help"></div></div>
 <script>
 (function(){
-var LOG_ENDPOINT=""; // volitelné: URL serverového skriptu pro logy (viz help)
+var LOG_ENDPOINT="log.php"; // serverový skript pro logy (nahraj log.php vedle index.html)
 var K_TODAY="advent_star_v1",K_HIST="advent_history_v1",K_ADJ="advent_adjust_v1",K_VIS="advent_visits_v1";
 function today(){var d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
 function read(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
@@ -107,14 +107,9 @@ render();
 
 /* ---------- logování návštěv ---------- */
 function logVisit(){
-  var done=function(ip){
-    var v=read(K_VIS)||[];v.push({ip:ip||"neznámá",ts:Date.now(),ua:navigator.userAgent});
-    if(v.length>500)v=v.slice(-500);write(K_VIS,v);
-    if(LOG_ENDPOINT){try{fetch(LOG_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ip:ip||null,ts:Date.now(),ua:navigator.userAgent})});}catch(e){}}
-  };
-  var ctl=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort();},3000);
-  try{fetch("https://api.ipify.org?format=json",ctl?{signal:ctl.signal}:{}).then(function(r){return r.json();}).then(function(j){clearTimeout(tm);done(j.ip);}).catch(function(){done(null);});}
-  catch(e){done(null);}
+  if(LOG_ENDPOINT){try{fetch(LOG_ENDPOINT,{method:"POST"}).catch(function(){});}catch(e){}return;}
+  var done=function(ip){var v=read(K_VIS)||[];v.push({ip:ip||"neznámá",ts:Date.now()});if(v.length>500)v=v.slice(-500);write(K_VIS,v);};
+  try{fetch("https://api.ipify.org?format=json").then(function(r){return r.json();}).then(function(j){done(j.ip);}).catch(function(){done(null);});}catch(e){done(null);}
 }
 logVisit();
 
@@ -128,6 +123,7 @@ var HELP=[
 "  /reset todaypoints    smaže pouze dnešní body a dnešní hvězdičku (hra zůstane dohraná)",
 "  /set coins <číslo>    nastaví počet coinů",
 "  /set stars <číslo>    nastaví počet hvězdiček",
+"  /auth <heslo>         přihlášení k logům (heslo z log.php)",
 "  /view logins          zobrazí IP adresy a počet zobrazení stránky",
 "  clear                 vyčistí konzoli",
 "  exit                  zavře konzoli (nebo Esc)"
@@ -148,6 +144,7 @@ function run(line){
     adj[m[1]]=n-(m[1]==="coins"?t.baseCoins:t.baseStars);write(K_ADJ,adj);render();
     pr("✓ "+(m[1]==="coins"?"Coiny":"Hvězdičky")+" nastaveny na "+n+".","ok");return;
   }
+  if(a[0].toLowerCase()==="/auth"){var pw=a.slice(1).join(" ");if(!pw){pr("Použití: /auth <heslo>","err");return;}try{sessionStorage.setItem("advent_key",pw);}catch(e){}pr("✓ Heslo uloženo pro tuto relaci.","ok");return;}
   if(c==="/view logins"){viewLogins();return;}
   pr("Neznámý příkaz. Napiš help.","err");
 }
@@ -162,12 +159,13 @@ function show(rows,src){
   pr("Celkem: "+tot+" zobrazení, "+rows.length+" IP.","ok");
 }
 function viewLogins(){
-  if(LOG_ENDPOINT){
-    pr("Načítám logy ze serveru…","inf");
-    fetch(LOG_ENDPOINT).then(function(r){return r.json();}).then(function(j){show(aggregate(j),"Zdroj: server");}).catch(function(){pr("Server logy nevrátil, zobrazuji místní.","err");show(aggregate(read(K_VIS)||[]),"Zdroj: tento prohlížeč");});
-  }else{
-    show(aggregate(read(K_VIS)||[]),"Zdroj: pouze tento prohlížeč (nastav LOG_ENDPOINT pro skutečné logy všech návštěvníků)");
-  }
+  if(!LOG_ENDPOINT){show(aggregate(read(K_VIS)||[]),"Zdroj: pouze tento prohlížeč");return;}
+  var key="";try{key=sessionStorage.getItem("advent_key")||"";}catch(e){}
+  if(!key){pr("Nejdřív se přihlas: /auth <heslo z log.php>","err");return;}
+  pr("Načítám logy ze serveru…","inf");
+  fetch(LOG_ENDPOINT+"?key="+encodeURIComponent(key)).then(function(r){if(r.status===403)throw new Error("heslo");if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})
+  .then(function(j){show(aggregate(j),"Zdroj: server (všichni návštěvníci)");})
+  .catch(function(e){pr(e.message==="heslo"?"Špatné heslo. Zkus /auth <heslo>.":"Server logy nevrátil ("+e.message+"). Je log.php nahraný?","err");});
 }
 function toggle(on){
   var show_=on===undefined?!dbg.classList.contains("show"):on;
@@ -176,7 +174,7 @@ function toggle(on){
   else cin.blur();
 }
 cin.addEventListener("keydown",function(e){
-  if(e.key==="Enter"){var v=cin.value;if(v.trim()){pr("> "+v,"cmd");hist_.push(v);hi=hist_.length;run(v);}cin.value="";}
+  if(e.key==="Enter"){var v=cin.value;if(v.trim()){var au=/^\s*\/auth/i.test(v);pr("> "+(au?"/auth ****":v),"cmd");if(!au){hist_.push(v);hi=hist_.length;}run(v);}cin.value="";}
   else if(e.key==="ArrowUp"){if(hi>0){hi--;cin.value=hist_[hi]||"";}e.preventDefault();}
   else if(e.key==="ArrowDown"){if(hi<hist_.length){hi++;cin.value=hist_[hi]||"";}e.preventDefault();}
   else if(e.key==="Escape"){toggle(false);}
