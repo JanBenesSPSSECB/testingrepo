@@ -1,7 +1,7 @@
 <?php
 // log.php – záznam a výpis návštěv pro eliskovifor.fun
 // 1) ZMĚŇ heslo níže na vlastní dlouhé heslo
-const SECRET = 'ZMEN_MNE_NA_DLOUHE_HESLO';
+const SECRET = 'foxiczek654';
 
 $dir = __DIR__ . '/log_data';
 if (!is_dir($dir)) { @mkdir($dir, 0755, true); }
