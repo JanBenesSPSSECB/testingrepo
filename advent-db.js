@@ -3,10 +3,10 @@
 (function(){
 var DB_URL="https://mydatabase-37b49-default-rtdb.europe-west1.firebasedatabase.app";
 var NODE=DB_URL+"/advent.json",CLOCK=DB_URL+"/clock.json";
-var A={ready:false,online:false,error:"",offset:0,state:{hist:{},adj:{coins:0,stars:0},played:null}};
+var A={ready:false,online:false,error:"",offset:0,state:{hist:{},adj:{coins:0,stars:0},played:null,gift:null,quiz:{}}};
 var listeners=[],listening=false,seq=0,applied=0;
 
-function norm(v){v=v||{};var a=v.adj||{};return{hist:v.hist||{},adj:{coins:+a.coins||0,stars:+a.stars||0},played:v.played||null};}
+function norm(v){v=v||{};var a=v.adj||{};return{hist:v.hist||{},adj:{coins:+a.coins||0,stars:+a.stars||0},played:v.played||null,gift:v.gift||null,quiz:v.quiz||{}};}
 function http(url,opt){return fetch(url,opt).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});}
 function pragueDate(ms){
   var o={};new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Prague",year:"numeric",month:"numeric",day:"numeric"})

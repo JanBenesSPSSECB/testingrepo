@@ -40,6 +40,16 @@ h1{margin:6px 0 2px;font-size:30px;color:var(--gold);text-shadow:0 2px 10px rgba
 #dbg .line{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(255,255,255,.12)}
 #dbg .line span{color:var(--gold)}
 #cin{flex:1;background:transparent;border:0;outline:0;color:#fff;font:inherit}
+
+#gift{display:none;margin:0 0 22px}
+.giftbtn{display:flex;flex-direction:column;align-items:center;gap:6px;margin:0 auto;padding:14px 30px;border-radius:24px;border:2px solid var(--gold);background:var(--panel);color:#fff;font:inherit;cursor:pointer;box-shadow:0 0 22px rgba(255,213,74,.3)}
+.giftbtn .gi{font-size:64px;line-height:1;display:block;filter:drop-shadow(0 0 14px rgba(255,213,74,.75))}
+.giftbtn .gp{font-size:22px;font-weight:700;display:flex;align-items:center;gap:8px}
+.giftbtn.can .gi{animation:shake 1.2s infinite}
+@keyframes shake{0%,50%,100%{transform:rotate(0)}8%{transform:rotate(-14deg) scale(1.06)}18%{transform:rotate(12deg)}28%{transform:rotate(-10deg)}38%{transform:rotate(8deg)}}
+.giftbtn.cant{filter:grayscale(1);opacity:.5;cursor:not-allowed}
+.giftbtn.bought{cursor:default}
+.conf{position:fixed;z-index:30;font-size:24px;pointer-events:none;transition:transform 1.1s cubic-bezier(.2,.7,.3,1),opacity 1.1s}
 </style>
 </head>
 <body>
@@ -56,6 +66,7 @@ h1{margin:6px 0 2px;font-size:30px;color:var(--gold);text-shadow:0 2px 10px rgba
 
   <a id="play" class="btn" href="index1.html">Hrát dnešní hru 🎁</a>
   <div class="msg" id="msg"></div>
+  <div id="gift"></div>
 
   <div class="hist"><h2>Moje dny</h2><ul id="list"></ul></div>
   <div id="sync" style="font-size:12px;opacity:.6;margin-top:14px"></div>
@@ -76,15 +87,45 @@ function totals(){
   return {hist:s.hist,baseCoins:c,baseStars:st,coins:c+s.adj.coins,stars:st+s.adj.stars};
 }
 function countUp(el,to){var t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/1000);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f);})(t0);}
+var buying=false;
+function renderGift(t){
+  var g=DB.state.gift,box=$("gift");
+  if(!g){box.innerHTML="";box.style.display="none";box.removeAttribute("data-sig");return;}
+  var have=g.cur==="stars"?t.stars:t.coins,can=!g.bought&&have>=g.price,sig=[g.price,g.cur,g.bought,can].join();
+  box.style.display="block";if(box.getAttribute("data-sig")===sig)return;box.setAttribute("data-sig",sig);
+  var icon=g.cur==="stars"?"⭐":'<span class="coin"></span>';
+  box.innerHTML='<button class="giftbtn '+(g.bought?"bought":can?"can":"cant")+'"'+(can?"":" disabled")+'><span class="gi">'+(g.bought?"🎉":"🎁")+'</span><span class="gp">'+(g.bought?"Koupeno ✓":icon+" "+g.price)+'</span></button>';
+}
+function confetti(el){
+  var r=el.getBoundingClientRect(),em=["🎉","✨","⭐","🎁","❄️"];
+  for(var i=0;i<26;i++){(function(){
+    var c=document.createElement("div");c.className="conf";c.textContent=em[Math.floor(Math.random()*em.length)];
+    c.style.left=(r.left+r.width/2-12)+"px";c.style.top=(r.top+r.height/2-12)+"px";document.body.appendChild(c);
+    var a=Math.random()*6.28,d=80+Math.random()*160;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){c.style.transform="translate("+Math.cos(a)*d+"px,"+(Math.sin(a)*d-60)+"px) rotate("+(Math.random()*360)+"deg)";c.style.opacity="0";});});
+    setTimeout(function(){c.remove();},1200);
+  })();}
+}
+$("gift").addEventListener("click",function(e){
+  var b=e.target.closest&&e.target.closest(".giftbtn.can");if(!b||buying)return;
+  buying=true;
+  DB.refresh().catch(function(){}).then(function(){
+    var g=DB.state.gift,t=totals();
+    if(!g||g.bought||(g.cur==="stars"?t.stars:t.coins)<g.price){buying=false;render();return;}
+    var u={"gift/bought":true};u["adj/"+(g.cur==="stars"?"stars":"coins")]={".sv":{"increment":-g.price}};
+    return DB.update(u).then(function(){buying=false;confetti(b);render();},function(){buying=false;$("msg").textContent="⚠ Nákup se nepodařilo uložit, zkus to znovu.";});
+  });
+});
 function off(txt,m){var btn=$("play");btn.setAttribute("aria-disabled","true");btn.removeAttribute("href");btn.removeAttribute("data-target");btn.tabIndex=-1;btn.textContent=txt;$("msg").textContent=m;}
 function setStatus(){
   var e=$("sync");if(!e)return;
-  e.textContent=(DB.ready&&DB.online)?"☁ synchronizováno online mezi všemi zařízeními":"⚠ nelze se spojit s online databází"+(DB.error?" · "+DB.error:"")+" – zkouším znovu…";
+  e.textContent=(DB.ready&&DB.online)?"☁":"⚠ nelze se spojit s online databází"+(DB.error?" · "+DB.error:"")+" – zkouším znovu…";
 }
 function render(){
   var t=totals(),hist=t.hist,days=Object.keys(hist);
   if(first){countUp($("coins"),t.coins);countUp($("stars"),t.stars);first=false;}
   else{$("coins").textContent=t.coins;$("stars").textContent=t.stars;}
+  renderGift(t);
   var played=!!DB.playedToday(),di=dayInfo(),btn=$("play"),msg=$("msg"),inRange=(di.m===12&&di.d>=1&&di.d<=24);
   if(!inRange){
     off(di.m===12?"Kalendář už skončil 🎄":"Kalendář ještě nezačal 🎄",di.m===12?"Příští rok se uvidíme znovu ✨":"Okénka se otevírají 1.–24. prosince");
@@ -128,6 +169,8 @@ var HELP=[
 "  /set coins <číslo>    nastaví počet coinů",
 "  /set stars <číslo>    nastaví počet hvězdiček",
 "  /body <den> <body> [0|1]  zapíše body za den 1–24 do tabulky Moje dny (volitelně 1/0 = hvězdička ano/ne)",
+"  /gift <cena> coins|stars  přidá na stránku dárek ke koupi (platí se coiny nebo hvězdičkami)",
+"  /gift remove          odstraní dárek ze stránky",
 "  /view logins          (zatím vypnuto – GitHub Pages nemá server)",
 "  clear                 vyčistí konzoli",
 "  exit                  zavře konzoli (nebo Esc)"
@@ -154,6 +197,12 @@ function run(line){
     var t=totals(),u2={};u2["adj/"+m[1]]=n-(m[1]==="coins"?t.baseCoins:t.baseStars);
     wr(u2,"✓ "+(m[1]==="coins"?"Coiny":"Hvězdičky")+" nastaveny na "+n+".");return;
   }
+  var gm=c.match(/^\/gift (\d+) (coins|stars)$/);
+  if(gm){
+    var gp=+gm[1];if(gp<1){pr("Chyba: cena musí být alespoň 1.","err");return;}
+    wr({gift:{price:gp,cur:gm[2],bought:false,id:Math.random().toString(36).slice(2)}},"✓ Dárek za "+gp+" "+gm[2]+" přidán na stránku.");return;
+  }
+  if(c==="/gift remove"){wr({gift:null},"✓ Dárek odstraněn.");return;}
   var bm=c.match(/^\/body (\d+) (\d+)(?: ([01]))?$/);
   if(bm){
     var dd=+bm[1],pts=+bm[2];if(dd<1||dd>24){pr("Chyba: den musí být 1–24.","err");return;}
