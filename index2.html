@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kdy to bylo?</title>
+<script>
+/* ================= NASTAVENÍ – jediné místo, které stačí změnit =================
+   Jméno repozitáře na GitHubu ve tvaru "uzivatel/repozitar"
+   (stačí i celá adresa https://github.com/uzivatel/repozitar).
+   Fotky se pak samy načtou ze složky index2 tohoto repozitáře.                      */
+var REPO="uzivatel/repozitar";
+/* ============================================================================= */
+</script>
 <style>
 :root{--bg1:#0b1d3a;--bg2:#143a2e;--gold:#ffd54a;--red:#c8202f;--text:#fff;--panel:rgba(10,20,40,.82);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -154,7 +162,6 @@ if(saved){showBoard(saved,false);return;}
 var running=false,started=false,busy=false,shown={i:-1,ans:null},cache={};
 var MONTHS=["leden","únor","březen","duben","květen","červen","červenec","srpen","září","říjen","listopad","prosinec"];
 var DIR="index2/";
-var REPO=""; // volitelné: "uzivatel/repozitar" – seznam fotek se pak načte přes GitHub API, když chybí index2/photos.json
 var date=today();
 
 /* sníh */
@@ -202,13 +209,20 @@ function loadPhoto(name){
     return {url:URL.createObjectURL(new Blob([buf],{type:type})),date:exifDate(buf)||nameDate(name)};
   }).catch(function(){return null;}));
 }
+function repoPath(){
+  var r=String(REPO||"").trim().replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,"").replace(/^\/+|\/+$/g,"");
+  if(r&&r.indexOf("/")<0&&/\.github\.io$/i.test(location.hostname))r=location.hostname.split(".")[0]+"/"+r;   // jen název repozitáře na xxx.github.io
+  return r.indexOf("/")>0&&r.indexOf("uzivatel/repozitar")<0?r:"";
+}
+function viaApi(){
+  var r=repoPath();if(!r)return Promise.reject(0);
+  return fetch("https://api.github.com/repos/"+r+"/contents/"+DIR.replace(/\/$/,"")).then(function(x){if(!x.ok)throw 0;return x.json();})
+    .then(function(a){return a.filter(function(f){return f.type==="file";}).map(function(f){return f.name;});});
+}
+function viaJson(){return fetch(DIR+"photos.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json();});}
 function loadList(){
-  return fetch(DIR+"photos.json",{cache:"no-store"}).then(function(r){if(!r.ok)throw 0;return r.json();})
-  .catch(function(){
-    if(!REPO)throw 0;
-    return fetch("https://api.github.com/repos/"+REPO+"/contents/index2").then(function(r){if(!r.ok)throw 0;return r.json();})
-      .then(function(a){return a.filter(function(f){return f.type==="file";}).map(function(f){return f.name;});});
-  }).then(function(a){return a.filter(function(n){return /\.(jpe?g|png|webp)$/i.test(n);});});
+  return (repoPath()?viaApi().catch(viaJson):viaJson())
+    .then(function(a){return a.filter(function(n){return /\.(jpe?g|png|webp)$/i.test(n);});});
 }
 
 /* průběh hry je online: quiz/<datum> = {order,i,score,opts,ans} */
@@ -302,7 +316,7 @@ $("go").onclick=function(){
   loadList().then(function(list){
     if(!list.length)throw 0;
     return wqr({order:JSON.stringify(shuffle(list.slice())),i:0,score:0});
-  }).then(begin).catch(function(){fatal("Fotky nenalezeny","Ve složce index2 zatím nejsou žádné fotky (nebo chybí index2/photos.json).");});
+  }).then(begin).catch(function(){fatal("Fotky nenalezeny","Ve složce index2 zatím nejsou žádné fotky . Zkontroluj proměnnou REPO úplně nahoře v index2.html a že je repozitář veřejný.");});
 };
 }).catch(function(){
   var d=document.getElementById("start");if(d)d.classList.remove("show");
