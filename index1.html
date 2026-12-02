@@ -65,33 +65,14 @@ button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0
 <p class="small"><a id="reset">reset (test)</a></p>
 </div></div>
 
+<script src="advent-db.js"></script>
 <script>
-/* ---------- synchronizace se serverem (sync.php) ---------- */
-var SYNC="sync.php",synced=false;
-function sget(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
-function sset(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
-function pushState(){
-  var s={hist:sget("advent_history_v1")||{},adj:sget("advent_adjust_v1")||{coins:0,stars:0},played:sget("advent_star_v1")||null};
-  try{return fetch(SYNC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(s)});}catch(e){}
-}
-function pullState(cb){
-  var done=false,tm;function fin(){if(!done){done=true;clearTimeout(tm);cb();}}
-  tm=setTimeout(fin,4000);
-  try{
-    fetch(SYNC+"?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.text();}).then(function(t){
-      var j=JSON.parse(t);if(j.today)window.__srvToday=j.today;
-      if(j.state){sset("advent_history_v1",j.state.hist||{});sset("advent_adjust_v1",j.state.adj||{coins:0,stars:0});sset("advent_star_v1",j.state.played||null);}
-      else{pushState();}
-      synced=true;
-    }).catch(function(){}).then(fin);
-  }catch(e){fin();}
-}
-pullState(function(){
+AdventDB.init().then(function(){
 var DAY=1; // číslo dne adventního kalendáře (index1.html = 1. 12., index2.html = 2. 12. …)
-var KEY="advent_star_v1";
-function today(){if(window.__srvToday)return window.__srvToday;var d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
-function load(){try{var v=JSON.parse(localStorage.getItem(KEY));return v&&v.date===today()?v:null;}catch(e){return null;}}
-function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+
+function today(){return AdventDB.today();}
+
+
 var $=function(i){return document.getElementById(i);};
 var cv=$("c"),ctx=cv.getContext("2d"),W=0,H=0,dpr=1;
 function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
@@ -123,14 +104,18 @@ function showBoard(res,animate){
     setTimeout(function(){flyIcons("⭐",1,$("bigstar2"),$("starN"),0,function(){$("starN").textContent=1;});},nIcons*60+900);
   },500);
 }
-$("reset").onclick=function(){try{localStorage.removeItem(KEY);}catch(e){}var r=function(){location.reload();},p=synced&&pushState();if(p&&p.then)p.then(r,r);else r();};
+$("reset").onclick=function(){AdventDB.update({played:null}).then(function(){location.reload();});};
 
 var tp=today().split("-");
 if(+tp[1]!==12||+tp[2]!==DAY){
   $("start").classList.remove("show");$("locked").classList.add("show");
   $("lp").textContent="Tohle okénko patří k "+DAY+". 12. a otevře se jen v ten den.";return;
 }
-var saved=load();
+AdventDB.onChange(function(){
+  if(running)return;var p=AdventDB.playedToday();
+  if(p&&!$("end").classList.contains("show")&&!$("locked").classList.contains("show"))showBoard(p,false);
+});
+var saved=AdventDB.playedToday();
 if(saved){showBoard(saved,false);return;}
 
 /* ---------- game ---------- */
@@ -262,11 +247,17 @@ function loop(t){
 }
 function finish(){
   running=false;draw();
-  var res={date:today(),score:score,coins:score,star:1};save(res);
-  try{var H_=JSON.parse(localStorage.getItem("advent_history_v1"))||{};var o_=H_[res.date]||{score:0,coins:0};H_[res.date]={score:o_.score+res.score,coins:o_.coins+res.coins,star:1};localStorage.setItem("advent_history_v1",JSON.stringify(H_));}catch(e){}
-  if(synced)pushState();
+  var res={date:today(),score:score,coins:score,star:1};
+  var prev=AdventDB.state.hist[res.date]||{score:0,coins:0};
+  var entry={score:prev.score+res.score,coins:prev.coins+res.coins,star:1};
+  (function sv(){var u={played:res};u["hist/"+res.date]=entry;AdventDB.update(u).catch(function(){setTimeout(sv,3000);});})();
   setTimeout(function(){showBoard(res,true);},700);
 }
+}).catch(function(){
+  var d=document.getElementById("start");if(d)d.classList.remove("show");
+  document.getElementById("locked").classList.add("show");
+  document.querySelector("#locked h1").textContent="Nelze se připojit";
+  document.getElementById("lp").textContent="Nepodařilo se spojit s online databází"+(AdventDB.error?" ("+AdventDB.error+")":"")+". Zkontroluj připojení a obnov stránku.";
 });
 </script>
 </body>
