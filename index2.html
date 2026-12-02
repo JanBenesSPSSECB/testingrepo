@@ -9,7 +9,7 @@
    Jméno repozitáře na GitHubu ve tvaru "uzivatel/repozitar"
    (stačí i celá adresa https://github.com/uzivatel/repozitar).
    Fotky se pak samy načtou ze složky index2 tohoto repozitáře.                      */
-var REPO="JanBenesSPSSECB/testingrepo";
+var REPO="uzivatel/repozitar";
 /* ============================================================================= */
 </script>
 <style>
@@ -64,6 +64,10 @@ button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0
 #fb{font-size:18px;font-weight:700;min-height:24px;text-align:center;text-shadow:0 2px 8px #000}
 #next{padding:13px 30px;font-size:19px;font-weight:700;border:0;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;cursor:pointer}
 .conf{position:fixed;z-index:30;font-size:24px;pointer-events:none;transition:transform 1.1s cubic-bezier(.2,.7,.3,1),opacity 1.1s}
+#play{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
+#err{width:min(88vw,380px);box-sizing:border-box}
+#errm{white-space:pre-line;word-break:break-word;font-size:15px}
+#errb button{margin:6px 4px 0;padding:11px 18px;font-size:16px;font-weight:700;border:0;border-radius:26px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;cursor:pointer;font-family:inherit}
 </style>
 </head>
 <body>
@@ -71,12 +75,15 @@ button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0
 <div id="qhud" hidden><span id="qn"></span><span id="qs">0 b</span></div>
 <div id="toast"></div>
 <div id="quiz" hidden>
+  <div class="card" id="err" hidden><h1 id="errt"></h1><p id="errm"></p><div id="errb"></div></div>
+  <div id="play">
   <div class="lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="frame"><img id="ph" alt=""><div class="cap" id="cap">&nbsp;</div></div>
   <div class="q">Ve kterém měsíci byla fotka pořízena?</div>
   <div id="opts"></div>
   <div id="fb"></div>
   <button id="next" hidden>Další →</button>
+  </div>
 </div>
 
 <div class="overlay show" id="start"><div class="card">
@@ -203,11 +210,20 @@ function tiff(v,t,end){
 function nameDate(n){var m=n.match(/(20\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])/);return m?{y:+m[1],m:+m[2],d:+m[3]}:null;}
 
 function loadPhoto(name){
-  if(!name)return Promise.resolve(null);
-  return cache[name]||(cache[name]=fetch(DIR+encodeURIComponent(name)).then(function(r){if(!r.ok)throw 0;return r.arrayBuffer();}).then(function(buf){
-    var type=/\.png$/i.test(name)?"image/png":/\.webp$/i.test(name)?"image/webp":"image/jpeg";
-    return {url:URL.createObjectURL(new Blob([buf],{type:type})),date:exifDate(buf)||nameDate(name)};
-  }).catch(function(){return null;}));
+  if(!name)return Promise.resolve({ok:false,err:"žádný název souboru"});
+  if(cache[name])return cache[name];
+  var url=DIR+encodeURIComponent(name);
+  if(/\.jpe?g$/i.test(name)){                     // JPEG: datum z EXIF
+    return cache[name]=fetch(url).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status+" – soubor nebyl nalezen na adrese "+url);return r.arrayBuffer();})
+      .then(function(buf){return {ok:true,name:name,url:URL.createObjectURL(new Blob([buf],{type:"image/jpeg"})),date:exifDate(buf)||nameDate(name)};})
+      .catch(function(e){delete cache[name];return {ok:false,name:name,err:(e&&e.message)||"chyba sítě"};});
+  }
+  return cache[name]=new Promise(function(res){   // PNG/WebP: datum z názvu, obrázek se jen přednačte
+    var im=new Image();
+    im.onload=function(){res({ok:true,name:name,url:url,date:nameDate(name),img:im});};
+    im.onerror=function(){delete cache[name];res({ok:false,name:name,err:"Soubor se nepodařilo načíst z adresy "+url+" (neexistuje, je poškozený nebo ho prohlížeč nezobrazí)."});};
+    im.src=url;
+  });
 }
 function repoPath(){
   var r=String(REPO||"").trim().replace(/^https?:\/\/github\.com\//i,"").replace(/\.git$/i,"").replace(/^\/+|\/+$/g,"");
@@ -233,21 +249,39 @@ function ord(q){try{return JSON.parse(q.order);}catch(e){return [];}}
 function setHud(q){$("qn").textContent="Fotka "+Math.min(q.i+1,ord(q).length)+" / "+ord(q).length;$("qs").textContent=(+q.score||0)+" b";}
 function fatal(t,m){$("start").classList.remove("show");$("quiz").hidden=true;$("qhud").hidden=true;$("locked").classList.add("show");document.querySelector("#locked h1").textContent=t;$("lp").textContent=m;}
 
+function showErr(title,msg,btns){
+  $("errt").textContent=title;$("errm").textContent=msg;var box=$("errb");box.innerHTML="";
+  btns.forEach(function(b){var e=document.createElement("button");e.textContent=b[0];e.onclick=b[1];box.appendChild(e);});
+  $("play").hidden=true;$("err").hidden=false;$("quiz").hidden=false;$("qhud").hidden=false;
+}
+function restart(){
+  var u={};u["quiz/"+date]=null;
+  AdventDB.update(u).then(function(){location.reload();}).catch(function(){toast("⚠ Nepodařilo se spojit s databází.");});
+}
+function problem(name,msg){
+  showErr("⚠ Fotku se nepodařilo zobrazit","Soubor: "+name+"\n\n"+msg,[
+    ["Zkusit znovu",function(){delete cache[name];step();}],
+    ["Přeskočit fotku",function(){var q=Q();wqr({i:q.i+1,opts:null,ans:null,skip:(+q.skip||0)+1}).then(step);}],
+    ["Začít hru znovu",restart]
+  ]);
+}
 function step(){
   var q=Q(),order=ord(q);
   shown={i:q.i,ans:q.ans==null?null:+q.ans};
   if(q.i>=order.length){finish();return;}
   setHud(q);
-  loadPhoto(order[q.i]).then(function(p){
+  var name=order[q.i];
+  loadPhoto(name).then(function(p){
     loadPhoto(order[q.i+1]);                                  // přednačtení další
-    if(!p||!p.date){return wqr({i:q.i+1,opts:null,ans:null}).then(step);}   // fotka bez data se přeskočí
+    if(!p.ok)return problem(name,p.err);
+    if(!p.date)return problem(name,"U fotky nelze určit datum (není v EXIF ani v názvu souboru ve tvaru RRRR_MM_DD).");
     var opts=q.opts?String(q.opts).split(",").map(Number):null;
     if(!opts){opts=makeOpts(p.date.m);return wqr({opts:opts.join(",")}).then(function(){show(p,opts);});}
     show(p,opts);
-  });
+  }).catch(function(e){problem(name,"Neočekávaná chyba: "+((e&&e.message)||e));});
 }
 function show(p,opts){
-  var q=Q();$("ph").src=p.url;$("cap").innerHTML="&nbsp;";$("fb").textContent="";$("next").hidden=true;
+  var q=Q();$("err").hidden=true;$("play").hidden=false;$("ph").onerror=function(){problem(p.name,"Prohlížeč obrázek nedokázal zobrazit (poškozený soubor nebo nepodporovaný formát).");};$("ph").src=p.url;$("cap").innerHTML="&nbsp;";$("fb").textContent="";$("next").hidden=true;
   var box=$("opts");box.innerHTML="";
   opts.forEach(function(m){var b=document.createElement("button");b.className="opt";b.textContent=MONTHS[m-1];b.setAttribute("data-m",m);b.onclick=function(){choose(p,m);};box.appendChild(b);});
   setHud(q);$("quiz").scrollTop=0;
@@ -256,7 +290,7 @@ function show(p,opts){
 function choose(p,m){
   if(busy)return;busy=true;
   var q=Q(),sc=(+q.score||0)+pts(p.date.m,m);shown.ans=m;
-  wqr({ans:m,score:sc}).then(function(){busy=false;reveal(p,m);setHud(Q());});
+  wqr({ans:m,score:sc,n:(+q.n||0)+1}).then(function(){busy=false;reveal(p,m);setHud(Q());});
 }
 function reveal(p,m){
   var cm=p.date.m,pt=pts(cm,m),bs=$("opts").children;
@@ -281,6 +315,11 @@ $("next").onclick=function(){
 
 /* konec: atomický zápis výsledku (stejně jako v 1. hře) */
 function finish(){
+  var q0=Q(),total=ord(q0).length,answered=+q0.n||0,need=Math.max(1,Math.ceil(total/2));
+  if(answered<need){
+    showErr("⚠ Hra nebyla dokončena","Zobrazilo se jen "+answered+" z "+total+" fotek (přeskočeno: "+(+q0.skip||0)+"). Hvězdička ani body se proto nepřidělily.\n\nMůžeš hru začít znovu.",[["Začít hru znovu",restart]]);
+    return;
+  }
   window.__fin=true;$("quiz").hidden=true;$("qhud").hidden=true;
   function setSave(t,col){var e=$("savest");if(e){e.textContent=t;e.style.color=col||"";}}
   var q=Q(),score=+q.score||0,res={id:Math.random().toString(36).slice(2)+Date.now().toString(36),date:date,score:score,coins:score,star:1};
@@ -312,10 +351,10 @@ var q0=Q();if(q0&&q0.i>0)$("go").textContent="Pokračovat";
 function begin(){started=true;$("quiz").hidden=false;$("qhud").hidden=false;step();}
 $("go").onclick=function(){
   $("start").classList.remove("show");
-  if(Q()){begin();return;}
+  var q1=Q();if(q1&&((+q1.i>0)||q1.ans!=null)){begin();return;}
   loadList().then(function(list){
     if(!list.length)throw 0;
-    return wqr({order:JSON.stringify(shuffle(list.slice())),i:0,score:0});
+    return wqr({order:JSON.stringify(shuffle(list.slice())),i:0,score:0,n:0,skip:0,opts:null,ans:null,done:null});
   }).then(begin).catch(function(){fatal("Fotky nenalezeny","Ve složce index2 zatím nejsou žádné fotky . Zkontroluj proměnnou REPO úplně nahoře v index2.html a že je repozitář veřejný.");});
 };
 }).catch(function(){
