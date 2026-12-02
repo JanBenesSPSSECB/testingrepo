@@ -1,202 +1,41 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="cs">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Adventní kalendář</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online text – Firebase</title>
 <style>
-:root{--bg1:#0b1d3a;--bg2:#143a2e;--gold:#ffd54a;--panel:rgba(10,20,40,.78);--text:#fff;
-box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html,body{min-height:100%;margin:0;color-scheme:dark}
-body{background:linear-gradient(180deg,var(--bg1),var(--bg2)) fixed;color:var(--text);font-family:"Trebuchet MS",system-ui,sans-serif;display:flex;justify-content:center}
-#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-main{position:relative;z-index:1;width:100%;max-width:420px;padding:28px 18px 40px;text-align:center}
-.tree{font-size:56px;filter:drop-shadow(0 0 14px rgba(255,213,74,.5))}
-h1{margin:6px 0 2px;font-size:30px;color:var(--gold);text-shadow:0 2px 10px rgba(0,0,0,.5)}
-.sub{margin:0 0 22px;opacity:.85}
-.stats{display:flex;gap:12px;justify-content:center;margin-bottom:22px}
-.stat{flex:1;background:var(--panel);border:2px solid rgba(255,213,74,.55);border-radius:20px;padding:16px 8px;box-shadow:0 0 24px rgba(255,213,74,.15)}
-.stat .n{font-size:38px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px}
-.stat .l{font-size:13px;opacity:.75;margin-top:4px}
-.coin{display:inline-block;width:.9em;height:.9em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b800 60%,#b57d00);border:2px solid #a66f00;box-sizing:border-box;position:relative}
-.coin::after{content:"";position:absolute;inset:22%;border-radius:50%;border:2px solid rgba(166,111,0,.6);box-sizing:border-box}
-.btn{display:block;width:100%;box-sizing:border-box;padding:16px 20px;font-size:20px;font-weight:700;border-radius:36px;text-decoration:none;text-align:center;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;box-shadow:0 6px 20px rgba(240,168,28,.4);animation:glow 2s infinite}
-@keyframes glow{50%{box-shadow:0 6px 30px rgba(255,213,74,.75)}}
-.btn[aria-disabled="true"]{background:#5b6270;color:#aab0bb;box-shadow:none;animation:none;cursor:not-allowed;pointer-events:none}
-.msg{margin:12px 0 26px;font-size:14px;opacity:.85;min-height:20px}
-.hist{background:var(--panel);border-radius:18px;padding:12px 14px;text-align:left}
-.hist h2{margin:0 0 8px;font-size:16px;color:var(--gold)}
-.hist ul{list-style:none;margin:0;padding:0}
-.hist li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(255,255,255,.1);font-size:15px}
-.hist li:first-child{border-top:0}
-.empty{opacity:.6;font-size:14px}
-
-#dbg{position:fixed;left:0;right:0;bottom:0;z-index:20;display:none;flex-direction:column;height:46vh;max-height:420px;background:rgba(4,8,16,.96);border-top:2px solid var(--gold);font-family:ui-monospace,Consolas,Menlo,monospace;font-size:14px;box-sizing:border-box;padding-bottom:env(safe-area-inset-bottom,0px)}
-#dbg.show{display:flex}
-#dbg .bar{display:flex;justify-content:space-between;padding:6px 12px;background:rgba(255,213,74,.12);color:var(--gold);font-size:12px}
-#dbg .bar a{cursor:pointer}
-#out{flex:1;overflow-y:auto;padding:8px 12px;white-space:pre-wrap;word-break:break-word;color:#cfe8d5;text-align:left}
-#out .cmd{color:#fff}#out .err{color:#ff8a8a}#out .ok{color:#8affb0}#out .inf{color:#9cc8ff}
-#dbg .line{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid rgba(255,255,255,.12)}
-#dbg .line span{color:var(--gold)}
-#cin{flex:1;background:transparent;border:0;outline:0;color:#fff;font:inherit}
-</style>
-</head>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;background:#111;color:#eee}
+textarea{width:100%;min-height:220px;box-sizing:border-box;padding:12px;background:#222;color:#fff;border:1px solid #555;border-radius:8px;font:16px monospace}
+button{padding:10px 18px;margin:12px 8px 12px 0;border:0;border-radius:7px;cursor:pointer;font-weight:600}
+#status{padding:10px 0;white-space:pre-wrap}
+</style></head>
 <body>
-<canvas id="snow"></canvas>
-<main>
-  <div class="tree">🎄</div>
-  <h1>Adventní kalendář</h1>
-  <p class="sub">Každý den jedna hvězdička ✨</p>
-
-  <div class="stats">
-    <div class="stat"><div class="n"><span class="coin"></span><span id="coins">0</span></div><div class="l">coinů</div></div>
-    <div class="stat"><div class="n"><span>⭐</span><span id="stars">0</span></div><div class="l">hvězdiček</div></div>
-  </div>
-
-  <a id="play" class="btn" href="index1.html">Hrát dnešní hru 🎁</a>
-  <div class="msg" id="msg"></div>
-
-  <div class="hist"><h2>Moje dny</h2><ul id="list"></ul></div>
-  <div id="sync" style="font-size:12px;opacity:.6;margin-top:14px"></div>
-</main>
-
-<div id="dbg"><div class="bar"><span>🛠 debug konzole</span><a id="dx">zavřít (Esc)</a></div><div id="out"></div><div class="line"><span>&gt;</span><input id="cin" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="napiš help"></div></div>
-<script src="advent-db.js"></script>
+<h1>Online text</h1><p>Text se ukládá online do Firebase a je společný pro všechny návštěvníky.</p>
+<textarea id="text" placeholder="Napiš něco…"></textarea><br>
+<button id="save">Uložit</button><button id="load">Načíst</button><div id="status">Připraveno.</div>
 <script>
-(function(){
-var DB=window.AdventDB,first=true;
-function $(i){return document.getElementById(i);}
-function today(){return DB.today();}
-function dayInfo(){var p=today().split("-");return {y:+p[0],m:+p[1],d:+p[2]};}
-
-function totals(){
-  var s=DB.state,c=0,st=0;
-  Object.keys(s.hist).forEach(function(d){c+=s.hist[d].coins||0;st+=s.hist[d].star||0;});
-  return {hist:s.hist,baseCoins:c,baseStars:st,coins:c+s.adj.coins,stars:st+s.adj.stars};
+const DB_URL = "https://mydatabase-37b49-default-rtdb.europe-west1.firebasedatabase.app";
+const PATH = "/sharedText.json";
+const field = document.getElementById("text");
+const status = document.getElementById("status");
+async function loadText(){
+ status.textContent="Načítám…";
+ try{
+  const r=await fetch(DB_URL+PATH+"?_="+Date.now(),{cache:"no-store"});
+  if(!r.ok) throw new Error("HTTP "+r.status);
+  const v=await r.json(); field.value=v??"";
+  status.textContent="✅ Data načtena z online databáze.";
+ }catch(e){status.textContent="❌ Načtení se nepovedlo: "+e.message;}
 }
-function countUp(el,to){var t0=performance.now();(function f(n){var k=Math.min(1,(n-t0)/1000);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f);})(t0);}
-function off(txt,m){var btn=$("play");btn.setAttribute("aria-disabled","true");btn.removeAttribute("href");btn.removeAttribute("data-target");btn.tabIndex=-1;btn.textContent=txt;$("msg").textContent=m;}
-function setStatus(){
-  var e=$("sync");if(!e)return;
-  e.textContent=DB.ready?"☁ synchronizováno online mezi všemi zařízeními":"⚠ nelze se spojit s online databází"+(DB.error?" · "+DB.error:"")+" – zkouším znovu…";
+async function saveText(){
+ status.textContent="Ukládám…";
+ try{
+  const r=await fetch(DB_URL+PATH,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(field.value)});
+  if(!r.ok) throw new Error("HTTP "+r.status+" – zkontroluj Firebase Rules.");
+  await r.json(); status.textContent="✅ Uložení proběhlo úspěšně!";
+ }catch(e){status.textContent="❌ Uložení se nepovedlo: "+e.message;}
 }
-function render(){
-  var t=totals(),hist=t.hist,days=Object.keys(hist);
-  if(first){countUp($("coins"),t.coins);countUp($("stars"),t.stars);first=false;}
-  else{$("coins").textContent=t.coins;$("stars").textContent=t.stars;}
-  var played=!!DB.playedToday(),di=dayInfo(),btn=$("play"),msg=$("msg"),inRange=(di.m===12&&di.d>=1&&di.d<=24);
-  if(!inRange){
-    off(di.m===12?"Kalendář už skončil 🎄":"Kalendář ještě nezačal 🎄",di.m===12?"Příští rok se uvidíme znovu ✨":"Okénka se otevírají 1.–24. prosince");
-  }else if(played){
-    off("Dnešní hvězdičku už máš ✓",di.d>=24?"To bylo poslední okénko, hezké Vánoce! 🎄":"Zítra se otevře okénko č. "+(di.d+1)+" 🎅");
-  }else{
-    var tg="index"+di.d+".html";
-    btn.removeAttribute("aria-disabled");btn.setAttribute("href",tg);btn.setAttribute("data-target",tg);btn.removeAttribute("tabindex");
-    btn.textContent="Hrát okénko "+di.d+". 12. 🎁";msg.textContent="Dnešní hvězdička na tebe čeká!";
-  }
-  var ul=$("list");ul.innerHTML="";
-  if(!days.length){ul.innerHTML='<li class="empty">Zatím žádná hvězdička. Pusť se do hry!</li>';return;}
-  function key(d){var p=d.split("-");return new Date(p[0],p[1]-1,p[2]).getTime();}
-  days.sort(function(a,b){return key(b)-key(a);}).forEach(function(d){
-    var p=d.split("-"),li=document.createElement("li");
-    li.innerHTML="<span>"+p[2]+". "+p[1]+".</span><span>"+hist[d].score+" b &nbsp;"+(hist[d].star?"⭐":"")+"</span>";
-    ul.appendChild(li);
-  });
-}
-$("play").addEventListener("click",function(e){
-  var tg=this.getAttribute("data-target");if(!tg||this.getAttribute("aria-disabled")==="true")return;
-  e.preventDefault();
-  fetch(tg,{method:"HEAD",cache:"no-store"}).then(function(r){location.href=r.ok?tg:"zatimtoneni.html";}).catch(function(){location.href=tg;});
-});
-DB.onChange(function(){if(DB.ready){render();setStatus();}});
-function boot(){
-  off("Načítám…","Připojuji se k online databázi");
-  DB.init().then(function(){render();setStatus();})
-    .catch(function(){setStatus();off("Nelze se připojit ⚠","Zkusím to znovu za chvíli…");setTimeout(boot,5000);});
-}
-boot();
-
-/* ---------- debug konzole ---------- */
-var out=$("out"),cin=$("cin"),dbg=$("dbg"),hist_=[],hi=0;
-function pr(txt,cls){var d=document.createElement("div");if(cls)d.className=cls;d.textContent=txt;out.appendChild(d);out.scrollTop=out.scrollHeight;}
-var HELP=[
-"Dostupné příkazy:",
-"  help                  vypíše tuto nápovědu",
-"  /reset today          odemkne dnešní hru (body za dnešek zůstanou), jde zahrát znovu",
-"  /reset todaypoints    smaže pouze dnešní body a dnešní hvězdičku (hra zůstane dohraná)",
-"  /set coins <číslo>    nastaví počet coinů",
-"  /set stars <číslo>    nastaví počet hvězdiček",
-"  /body <den> <body> [0|1]  zapíše body za den 1–24 do tabulky Moje dny (volitelně 1/0 = hvězdička ano/ne)",
-"  /view logins          (zatím vypnuto – GitHub Pages nemá server)",
-"  clear                 vyčistí konzoli",
-"  exit                  zavře konzoli (nebo Esc)"
-].join("\n");
-function num(v){var n=Number(v);return(v!==undefined&&v!==""&&isFinite(n)&&n>=0&&Math.floor(n)===n)?n:null;}
-function wr(paths,okmsg){
-  if(!DB.ready){pr("⚠ Online databáze není dostupná, nic se nezměnilo.","err");return;}
-  DB.update(paths).then(function(){render();pr(okmsg,"ok");}).catch(function(){pr("⚠ Zápis do online databáze se nezdařil.","err");});
-}
-function run(line){
-  var a=line.trim().replace(/\s+/g," ").split(" "),c=a.join(" ").toLowerCase();
-  if(!c)return;
-  if(c==="help"||c==="/help"||c==="?"){pr(HELP,"inf");return;}
-  if(c==="clear"){out.innerHTML="";return;}
-  if(c==="exit"){toggle(false);return;}
-  if(c==="/reset today"){wr({played:null},"✓ Dnešní hra odemknuta, body za dnešek zůstaly. Můžeš hrát znovu.");return;}
-  if(c==="/reset todaypoints"){
-    var k=today();if(!DB.state.hist[k]){pr("Dnes nejsou žádné body k vynulování.","inf");return;}
-    var u={};u["hist/"+k]=null;wr(u,"✓ Dnešní body a hvězdička smazány.");return;
-  }
-  var m=c.match(/^\/set (coins|stars) (\S+)$/);
-  if(m){
-    var n=num(m[2]);if(n===null){pr("Chyba: zadej celé nezáporné číslo.","err");return;}
-    var t=totals(),u2={};u2["adj/"+m[1]]=n-(m[1]==="coins"?t.baseCoins:t.baseStars);
-    wr(u2,"✓ "+(m[1]==="coins"?"Coiny":"Hvězdičky")+" nastaveny na "+n+".");return;
-  }
-  var bm=c.match(/^\/body (\d+) (\d+)(?: ([01]))?$/);
-  if(bm){
-    var dd=+bm[1],pts=+bm[2];if(dd<1||dd>24){pr("Chyba: den musí být 1–24.","err");return;}
-    var kk=dayInfo().y+"-12-"+dd,old_=DB.state.hist[kk],star=bm[3]!==undefined?+bm[3]:(old_?old_.star:1),u3={};
-    u3["hist/"+kk]={score:pts,coins:pts,star:star};
-    wr(u3,"✓ Den "+dd+". 12.: "+pts+" b"+(star?", ⭐":", bez hvězdičky")+" zapsáno do „Moje dny“.");return;
-  }
-  if(c==="/view logins"){pr("Logy jsou zatím vypnuté (statický hosting nemá server pro záznam IP).","inf");return;}
-  pr("Neznámý příkaz. Napiš help.","err");
-}
-function toggle(on){
-  var show_=on===undefined?!dbg.classList.contains("show"):on;
-  dbg.classList.toggle("show",show_);
-  if(show_){if(!out.children.length){pr("Debug konzole. Napiš help pro seznam příkazů.","inf");}setTimeout(function(){cin.focus();},30);}
-  else cin.blur();
-}
-cin.addEventListener("keydown",function(e){
-  if(e.key==="Enter"){var v=cin.value;if(v.trim()){pr("> "+v,"cmd");hist_.push(v);hi=hist_.length;run(v);}cin.value="";}
-  else if(e.key==="ArrowUp"){if(hi>0){hi--;cin.value=hist_[hi]||"";}e.preventDefault();}
-  else if(e.key==="ArrowDown"){if(hi<hist_.length){hi++;cin.value=hist_[hi]||"";}e.preventDefault();}
-  else if(e.key==="Escape"){toggle(false);}
-  e.stopPropagation();
-});
-$("dx").onclick=function(){toggle(false);};
-var buf="";
-addEventListener("keydown",function(e){
-  if(e.key==="Escape"){toggle(false);return;}
-  if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1)return;
-  var tg=e.target&&e.target.tagName;if(tg==="INPUT"||tg==="TEXTAREA")return;
-  buf=(buf+e.key.toLowerCase()).slice(-5);
-  if(buf==="debug"){buf="";toggle(true);e.preventDefault();}
-});
-
-/* sníh */
-var c=document.getElementById("snow"),x=c.getContext("2d"),W,H,f=[];
-function rs(){var r=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;c.width=W*r;c.height=H*r;x.setTransform(r,0,0,r,0,0);}
-addEventListener("resize",rs);rs();
-for(var i=0;i<80;i++)f.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,s:.02+Math.random()*.05});
-(function loop(){x.clearRect(0,0,W,H);x.fillStyle="rgba(255,255,255,.8)";
-  f.forEach(function(p,i){p.y+=p.s/60;p.x+=Math.sin(p.y*20+i)*.0003;if(p.y>1){p.y=0;p.x=Math.random();}
-    x.beginPath();x.arc(p.x*W,p.y*H,p.r,0,6.28);x.fill();});
-  requestAnimationFrame(loop);})();
-})();
-</script>
-</body>
-</html>
+document.getElementById("save").addEventListener("click",saveText);
+document.getElementById("load").addEventListener("click",loadText);
+loadText();
+</script></body></html>

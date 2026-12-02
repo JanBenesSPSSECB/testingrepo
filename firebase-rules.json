@@ -1,6 +1,0 @@
-{
-  "rules": {
-    "advent": { ".read": true, ".write": true },
-    "clock":  { ".read": true, ".write": true }
-  }
-}
