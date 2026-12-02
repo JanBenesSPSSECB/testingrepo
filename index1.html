@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dnešní hvězdička</title>
+<style>
+:root{--bg1:#0b1d3a;--bg2:#143a2e;--gold:#ffd54a;--red:#c8202f;--text:#fff;--panel:rgba(10,20,40,.82);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overflow:hidden;color-scheme:dark}
+body{background:linear-gradient(180deg,var(--bg1),var(--bg2));color:var(--text);font-family:"Trebuchet MS",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:2;pointer-events:none}
+#score{font-size:22px;font-weight:700;text-shadow:0 2px 6px #000}
+#bar{flex:1;height:14px;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden;border:1px solid rgba(255,255,255,.3)}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#ff5a5f,var(--gold));transition:width .25s}
+#bartxt{font-size:13px;opacity:.9;min-width:44px;text-align:right}
+#toast{position:fixed;top:64px;left:0;right:0;text-align:center;font-size:18px;z-index:2;opacity:0;transition:opacity .3s;text-shadow:0 2px 6px #000;pointer-events:none}
+.overlay{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(5,10,25,.55);padding:20px}
+.overlay.show{display:flex}
+.card{background:var(--panel);border:2px solid var(--gold);border-radius:22px;padding:26px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 0 40px rgba(255,213,74,.35)}
+h1{margin:0 0 8px;font-size:26px;color:var(--gold)}
+p{margin:8px 0;line-height:1.4}
+button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;cursor:pointer}
+.row{display:flex;justify-content:center;gap:18px;margin:16px 0;font-size:28px;font-weight:700}
+.cell{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);padding:8px 14px;border-radius:16px}
+.coin{display:inline-block;width:1em;height:1em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b800 60%,#b57d00);border:2px solid #a66f00;box-sizing:border-box;position:relative}
+.coin::after{content:"";position:absolute;inset:22%;border-radius:50%;border:2px solid rgba(166,111,0,.6);box-sizing:border-box}
+.pop{transform:scale(1.35);transition:transform .15s}
+.fly{position:fixed;z-index:9;font-size:28px;pointer-events:none;transition:transform .9s cubic-bezier(.5,-.2,.7,1),opacity .9s}
+#bigstar{font-size:64px;filter:drop-shadow(0 0 16px #ffd54a);animation:tw 1.6s infinite}
+@keyframes tw{50%{transform:scale(1.12) rotate(8deg)}}
+.small{font-size:12px;opacity:.6;margin-top:16px}
+.small a{color:inherit;cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div id="score">0 b</div><div id="bar"><div id="fill"></div></div><div id="bartxt">0/30</div></div>
+<div id="toast"></div>
+
+<div class="overlay show" id="start"><div class="card">
+<div id="bigstar">⭐</div>
+<h1>Adventní hvězdička</h1>
+<p>Naklápěj telefon a chytej vánoční dobroty do mističky. Každá má 1–5 bodů.</p>
+<p>Za <b>30 bodů</b> spadne zářivá hvězdička – chyť ji! Když ji minneš, sbíráš dalších 30.</p>
+<button id="go">Hrát</button>
+<p class="small" id="hint"></p>
+</div></div>
+
+<div class="overlay" id="locked"><div class="card">
+<div style="font-size:56px">🎁</div>
+<h1>Tohle okénko je zavřené</h1>
+<p id="lp"></p>
+<a href="index.html" style="display:inline-block;margin-top:10px;padding:12px 26px;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;text-decoration:none;font-weight:700">← Domů</a>
+</div></div>
+
+<div class="overlay" id="end"><div class="card">
+<div id="bigstar2" style="font-size:64px;filter:drop-shadow(0 0 16px #ffd54a)">🌟</div>
+<h1 id="endtitle">Dnešní hvězdičku máš :)</h1>
+<p id="endsub">Tvoje body</p>
+<div class="row"><div class="cell"><span class="coin"></span><span id="coinN">0</span></div><div class="cell"><span id="starI">⭐</span><span id="starN">0</span></div></div>
+<p class="small">Další hvězdička zítra 🎄</p>
+<a href="index.html" style="display:inline-block;margin-top:6px;padding:10px 22px;border-radius:30px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:700">← Domů</a>
+<p class="small"><a id="reset">reset (test)</a></p>
+</div></div>
+
+<script>
+/* ---------- synchronizace se serverem (sync.php) ---------- */
+var SYNC="sync.php",synced=false;
+function sget(k){try{return JSON.parse(localStorage.getItem(k));}catch(e){return null;}}
+function sset(k,v){try{if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+function pushState(){
+  var s={hist:sget("advent_history_v1")||{},adj:sget("advent_adjust_v1")||{coins:0,stars:0},played:sget("advent_star_v1")||null};
+  try{return fetch(SYNC,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(s)});}catch(e){}
+}
+function pullState(cb){
+  var done=false,tm;function fin(){if(!done){done=true;clearTimeout(tm);cb();}}
+  tm=setTimeout(fin,4000);
+  try{
+    fetch(SYNC+"?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.text();}).then(function(t){
+      var j=JSON.parse(t);if(j.today)window.__srvToday=j.today;
+      if(j.state){sset("advent_history_v1",j.state.hist||{});sset("advent_adjust_v1",j.state.adj||{coins:0,stars:0});sset("advent_star_v1",j.state.played||null);}
+      else{pushState();}
+      synced=true;
+    }).catch(function(){}).then(fin);
+  }catch(e){fin();}
+}
+pullState(function(){
+var DAY=1; // číslo dne adventního kalendáře (index1.html = 1. 12., index2.html = 2. 12. …)
+var KEY="advent_star_v1";
+function today(){if(window.__srvToday)return window.__srvToday;var d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY));return v&&v.date===today()?v:null;}catch(e){return null;}}
+function save(o){try{localStorage.setItem(KEY,JSON.stringify(o));}catch(e){}}
+var $=function(i){return document.getElementById(i);};
+var cv=$("c"),ctx=cv.getContext("2d"),W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+addEventListener("resize",resize);resize();
+
+/* ---------- scoreboard ---------- */
+function countUp(el,to,dur,done){var t0=performance.now();(function f(t){var k=Math.min(1,(t-t0)/dur);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f);else if(done)done();})(t0);}
+function flyIcons(html,n,fromEl,toEl,delay,each){
+  var a=fromEl.getBoundingClientRect(),b=toEl.getBoundingClientRect();
+  for(var i=0;i<n;i++)(function(i){setTimeout(function(){
+    var e=document.createElement("div");e.className="fly";e.innerHTML=html;
+    e.style.left=(a.left+a.width/2-14+(Math.random()*60-30))+"px";e.style.top=(a.top+a.height/2-14+(Math.random()*40-20))+"px";
+    document.body.appendChild(e);
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      e.style.transform="translate("+(b.left-a.left)+"px,"+(b.top-a.top)+"px) scale(.6)";e.style.opacity=".2";});});
+    setTimeout(function(){e.remove();var p=toEl.parentNode;p.classList.add("pop");setTimeout(function(){p.classList.remove("pop");},150);if(each)each(i);},950);
+  },delay*i);})(i);
+}
+function showBoard(res,animate){
+  $("start").classList.remove("show");$("end").classList.add("show");
+  $("coinN").textContent=animate?0:res.coins;$("starN").textContent=animate?0:res.star;
+  $("endsub").textContent="Dnes jsi nasbíral(a) "+res.score+" bodů";
+  if(!animate){$("endtitle").textContent="Dnešní hvězdičku máš :)";return;}
+  $("endtitle").textContent="Dnešní hvězdičku máš :)";
+  var nIcons=Math.min(res.score,24);
+  setTimeout(function(){
+    flyIcons('<span class="coin"></span>',nIcons,$("bigstar2"),$("coinN"),60,null);
+    countUp($("coinN"),res.coins,Math.max(900,nIcons*60+900));
+    setTimeout(function(){flyIcons("⭐",1,$("bigstar2"),$("starN"),0,function(){$("starN").textContent=1;});},nIcons*60+900);
+  },500);
+}
+$("reset").onclick=function(){try{localStorage.removeItem(KEY);}catch(e){}var r=function(){location.reload();},p=synced&&pushState();if(p&&p.then)p.then(r,r);else r();};
+
+var tp=today().split("-");
+if(+tp[1]!==12||+tp[2]!==DAY){
+  $("start").classList.remove("show");$("locked").classList.add("show");
+  $("lp").textContent="Tohle okénko patří k "+DAY+". 12. a otevře se jen v ten den.";return;
+}
+var saved=load();
+if(saved){showBoard(saved,false);return;}
+
+/* ---------- game ---------- */
+var TYPES=[{e:"🍭",p:1,w:30},{e:"🍪",p:2,w:26},{e:"🔔",p:3,w:20},{e:"🎁",p:4,w:14},{e:"🎅",p:5,w:10}];
+function pick(){var s=0,i;for(i=0;i<TYPES.length;i++)s+=TYPES[i].w;var r=Math.random()*s;for(i=0;i<TYPES.length;i++){r-=TYPES[i].w;if(r<=0)return TYPES[i];}return TYPES[0];}
+var running=false,score=0,prog=0,items=[],parts=[],pops=[],starOut=false,spawnT=0,last=0;
+var bowl={x:0,vx:0,tilt:0,target:0},input={mode:"pointer",tilt:0,px:null,keys:0};
+var snow=[];for(var i=0;i<70;i++)snow.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,s:.02+Math.random()*.05});
+
+function bw(){return Math.min(150,W*.34);}
+function toast(t){var el=$("toast");el.textContent=t;el.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(function(){el.style.opacity=0;},1800);}
+
+/* sensors */
+var gotOri=false,hasSensor=false;
+function oriHandler(e){
+  if(e.gamma==null)return;gotOri=true;hasSensor=true;
+  var a=(screen.orientation&&screen.orientation.angle)||window.orientation||0,t;
+  if(a===90)t=e.beta;else if(a===270||a===-90)t=-e.beta;else if(a===180)t=-e.gamma;else t=e.gamma;
+  input.mode="gyro";input.tilt=Math.max(-45,Math.min(45,t));
+}
+var iOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
+function motionHandler(e){
+  if(gotOri)return;var g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+  hasSensor=true;input.mode="gyro";
+  var x=g.x/9.81*(iOS?1:-1);input.tilt=Math.max(-45,Math.min(45,x*45));
+}
+function enableSensors(){
+  function attach(){addEventListener("deviceorientation",oriHandler);addEventListener("devicemotion",motionHandler);}
+  try{
+    var reqs=[];
+    if(window.DeviceOrientationEvent&&typeof DeviceOrientationEvent.requestPermission==="function")reqs.push(DeviceOrientationEvent.requestPermission());
+    if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==="function")reqs.push(DeviceMotionEvent.requestPermission());
+    if(reqs.length){Promise.all(reqs).then(attach).catch(function(){});}else attach();
+  }catch(e){attach();}
+}
+addEventListener("pointermove",function(e){if(!hasSensor){input.mode="pointer";input.px=e.clientX;}});
+addEventListener("pointerdown",function(e){if(!hasSensor){input.mode="pointer";input.px=e.clientX;}});
+addEventListener("keydown",function(e){if(e.key==="ArrowLeft"){input.keys=-1;input.mode="keys";}if(e.key==="ArrowRight"){input.keys=1;input.mode="keys";}});
+addEventListener("keyup",function(e){if(e.key==="ArrowLeft"||e.key==="ArrowRight")input.keys=0;});
+$("hint").textContent="Ovládání: naklápění telefonu (gyroskop/akcelerometr). Na počítači myš nebo šipky.";
+
+$("go").onclick=function(){enableSensors();$("start").classList.remove("show");bowl.x=W/2;last=performance.now();running=true;requestAnimationFrame(loop);};
+
+function spawn(star){
+  var t=star?{e:"🌟",p:0}:pick();
+  items.push({x:30+Math.random()*(W-60),y:-40,vy:(star?120:110+Math.min(score*1.2,90)+Math.random()*40),e:t.e,p:t.p,star:!!star,rot:Math.random()*6,sz:star?52:36});
+}
+function burst(x,y,col,n){for(var i=0;i<n;i++){var a=Math.random()*6.28,s=60+Math.random()*140;parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,l:.7,c:col});}}
+
+function update(dt){
+  /* input -> bowl */
+  var half=bw()/2,min=half,max=W-half;
+  if(input.mode==="gyro"){bowl.target=W/2+(input.tilt/30)*(W/2-half);bowl.tilt=input.tilt;}
+  else if(input.mode==="keys"){bowl.target=Math.max(min,Math.min(max,bowl.target+input.keys*W*1.1*dt));bowl.tilt=input.keys*18;}
+  else if(input.px!=null){bowl.target=input.px;bowl.tilt=Math.max(-25,Math.min(25,(bowl.target-bowl.x)*.4));}
+  bowl.target=Math.max(min,Math.min(max,bowl.target||W/2));
+  var nx=bowl.x+(bowl.target-bowl.x)*Math.min(1,dt*9);
+  bowl.vx=(nx-bowl.x)/Math.max(dt,.001);bowl.x=nx;
+  if(input.mode==="gyro")bowl.shown=bowl.tilt;else bowl.shown=(bowl.shown||0)+(Math.max(-25,Math.min(25,bowl.vx*.03))-(bowl.shown||0))*Math.min(1,dt*8);
+
+  /* spawning */
+  spawnT-=dt;
+  if(!starOut&&prog>=30){starOut=true;spawn(true);toast("✨ Padá zářivá hvězdička! ✨");}
+  if(!starOut&&spawnT<=0){spawn(false);spawnT=Math.max(.5,.95-score*.004);}
+
+  var by=H-70-env(),bwid=bw();
+  function env(){return 0;}
+  for(var i=items.length-1;i>=0;i--){
+    var it=items[i];it.y+=it.vy*dt;it.rot+=dt*2;
+    var rimY=H-92;
+    if(it.y>rimY&&it.y<rimY+34&&Math.abs(it.x-bowl.x)<bwid/2-6){
+      items.splice(i,1);
+      if(it.star){burst(it.x,it.y,"#ffd54a",60);finish();return;}
+      score+=it.p;prog+=it.p;
+      pops.push({x:it.x,y:rimY-10,t:0,txt:"+"+it.p});
+      burst(it.x,rimY,"#ffe27a",8);updHud();
+    }else if(it.y>H+50){
+      items.splice(i,1);
+      if(it.star){starOut=false;prog=0;spawnT=1;toast("Hvězdička uletěla… sbírej dalších 30 b");updHud();}
+    }
+  }
+  for(i=parts.length-1;i>=0;i--){var p=parts[i];p.l-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;if(p.l<=0)parts.splice(i,1);}
+  for(i=pops.length-1;i>=0;i--){pops[i].t+=dt;if(pops[i].t>.8)pops.splice(i,1);}
+  for(i=0;i<snow.length;i++){var s=snow[i];s.y+=s.s*dt;s.x+=Math.sin(s.y*20+i)*.0003;if(s.y>1){s.y=0;s.x=Math.random();}}
+}
+function updHud(){$("score").textContent=score+" b";var p=Math.min(30,prog);$("fill").style.width=(p/30*100)+"%";$("bartxt").textContent=p+"/30";}
+
+function drawStar(x,y,r,col){ctx.beginPath();for(var i=0;i<10;i++){var a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr);}ctx.closePath();ctx.fillStyle=col;ctx.fill();}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle="rgba(255,255,255,.8)";
+  for(var i=0;i<snow.length;i++){var s=snow[i];ctx.beginPath();ctx.arc(s.x*W,s.y*H,s.r,0,6.28);ctx.fill();}
+  /* ground */
+  var g=ctx.createLinearGradient(0,H-40,0,H);g.addColorStop(0,"#e9f2ff");g.addColorStop(1,"#b9cde8");ctx.fillStyle=g;
+  ctx.beginPath();ctx.moveTo(0,H);ctx.lineTo(0,H-26);ctx.quadraticCurveTo(W*.25,H-44,W*.5,H-28);ctx.quadraticCurveTo(W*.78,H-14,W,H-34);ctx.lineTo(W,H);ctx.fill();
+  /* items */
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  for(i=0;i<items.length;i++){
+    var it=items[i];
+    if(it.star){
+      ctx.save();ctx.shadowColor="#ffd54a";ctx.shadowBlur=30+10*Math.sin(it.rot*4);
+      ctx.translate(it.x,it.y);ctx.rotate(Math.sin(it.rot)*.25);drawStar(0,0,it.sz*.62,"#fff3a0");drawStar(0,0,it.sz*.42,"#ffd54a");ctx.restore();
+    }else{
+      ctx.font=it.sz+"px serif";ctx.fillText(it.e,it.x,it.y);
+      ctx.font="bold 13px sans-serif";ctx.fillStyle="#fff";ctx.strokeStyle="rgba(0,0,0,.7)";ctx.lineWidth=3;
+      ctx.strokeText(it.p+" b",it.x,it.y+28);ctx.fillText(it.p+" b",it.x,it.y+28);
+    }
+  }
+  /* bowl */
+  var w=bw(),rimY=H-92;
+  ctx.save();ctx.translate(bowl.x,rimY+10);ctx.rotate((bowl.shown||0)*Math.PI/180*.8);
+  var bg=ctx.createLinearGradient(0,0,0,60);bg.addColorStop(0,"#e03a48");bg.addColorStop(1,"#8f1520");
+  ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(-w/2,0);ctx.quadraticCurveTo(-w/2+6,62,-w*.22,66);ctx.lineTo(w*.22,66);ctx.quadraticCurveTo(w/2-6,62,w/2,0);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#fff";for(i=-2;i<=2;i++){ctx.beginPath();ctx.arc(i*w*.16,30+(Math.abs(i)===1?4:0)-(Math.abs(i)===2?8:0),4,0,6.28);ctx.fill();}
+  ctx.fillStyle="#ffd54a";ctx.beginPath();ctx.ellipse(0,0,w/2+4,9,0,0,6.28);ctx.fill();
+  ctx.fillStyle="#5a0f18";ctx.beginPath();ctx.ellipse(0,1,w/2-4,5,0,0,6.28);ctx.fill();
+  ctx.fillStyle="#2f7d46";ctx.fillRect(-w*.2,66,w*.4,6);ctx.restore();
+  /* particles */
+  for(i=0;i<parts.length;i++){var p=parts[i];ctx.globalAlpha=Math.max(0,p.l/.7);ctx.fillStyle=p.c;ctx.beginPath();ctx.arc(p.x,p.y,3,0,6.28);ctx.fill();}
+  ctx.globalAlpha=1;
+  ctx.font="bold 22px sans-serif";
+  for(i=0;i<pops.length;i++){var q=pops[i];ctx.globalAlpha=1-q.t/.8;ctx.fillStyle="#ffe27a";ctx.strokeStyle="#000";ctx.lineWidth=3;ctx.strokeText(q.txt,q.x,q.y-q.t*60);ctx.fillText(q.txt,q.x,q.y-q.t*60);}
+  ctx.globalAlpha=1;
+}
+function loop(t){
+  if(!running)return;
+  var dt=Math.min(.05,(t-last)/1000);last=t;update(dt);if(running)draw();
+  requestAnimationFrame(loop);
+}
+function finish(){
+  running=false;draw();
+  var res={date:today(),score:score,coins:score,star:1};save(res);
+  try{var H_=JSON.parse(localStorage.getItem("advent_history_v1"))||{};var o_=H_[res.date]||{score:0,coins:0};H_[res.date]={score:o_.score+res.score,coins:o_.coins+res.coins,star:1};localStorage.setItem("advent_history_v1",JSON.stringify(H_));}catch(e){}
+  if(synced)pushState();
+  setTimeout(function(){showBoard(res,true);},700);
+}
+});
+</script>
+</body>
+</html>
