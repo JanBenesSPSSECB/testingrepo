@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vánoční puzzle</title>
+
+<script>
+/* ======================= NASTAVENÍ – sem přepiš texty a správné odpovědi =======================
+   1) SORT_TEXTS      = 4 texty ve SPRÁVNÉM pořadí (shora dolů). Ve hře se zamíchají a uživatel je seřadí.
+   2) STEP_TEXTS      = 4 zadání (zobrazí se uživateli), každé alespoň 10 slov.
+   3) RIGHT_ANSWERS   = 4 správné odpovědi (uživatel je musí dopsat do „uvozovek“), alespoň 10 slov.
+   Pořadí odpovědí odpovídá pořadí zadání (1. odpověď patří k 1. zadání atd.).                      */
+var SORT_TEXTS=[
+"A jsme domaaa!"
+"Už zbývá jen sedm dní,"
+"To se vám takhle probudím"
+"Byla jednou jedna holčička"
+];
+var STEP_TEXTS=[
+  "A jsme domaaa! ..."
+"Už zbývá jen sedm dní, ..."
+"To se vám takhle probudím..."
+"Byla jednou jedna holčička..."
+];
+var RIGHT_ANSWERS=[
+"Toho jsi si již určitě dobře vědoma."
+"neb pak vše bude legální"
+"uslyším ptáčky, u souseda kráká vrána."
+"přišla na svět, ještě úplně maličká."
+];
+var POINTS_SORT=10, POINTS_STEP=10;      // body za seřazení a za každé doplnění
+var IGNORE_CASE=true;                    // true = nezáleží na velikosti písmen
+var IGNORE_DIACRITICS=false;             // true = nezáleží na háčcích a čárkách (š = s)
+var IGNORE_PUNCTUATION=true;             // true = nezáleží na tečkách, čárkách apod.
+/* ============================================================================================= */
+</script>
+<style>
+:root{--bg1:#0b1d3a;--bg2:#143a2e;--gold:#ffd54a;--red:#c8202f;--text:#fff;--panel:rgba(10,20,40,.82);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overflow:hidden;color-scheme:dark}
+body{background:linear-gradient(180deg,var(--bg1),var(--bg2));color:var(--text);font-family:"Trebuchet MS",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;left:0;right:0;top:env(safe-area-inset-top,0px);padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:2;pointer-events:none}
+#score{font-size:22px;font-weight:700;text-shadow:0 2px 6px #000}
+#bar{flex:1;height:14px;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden;border:1px solid rgba(255,255,255,.3)}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#ff5a5f,var(--gold));transition:width .25s}
+#bartxt{font-size:13px;opacity:.9;min-width:44px;text-align:right}
+#toast{position:fixed;top:64px;left:0;right:0;text-align:center;font-size:18px;z-index:2;opacity:0;transition:opacity .3s;text-shadow:0 2px 6px #000;pointer-events:none}
+.overlay{position:fixed;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:rgba(5,10,25,.55);padding:20px}
+.overlay.show{display:flex}
+.card{background:var(--panel);border:2px solid var(--gold);border-radius:22px;padding:26px 24px;max-width:380px;width:100%;text-align:center;box-shadow:0 0 40px rgba(255,213,74,.35)}
+h1{margin:0 0 8px;font-size:26px;color:var(--gold)}
+p{margin:8px 0;line-height:1.4}
+button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;cursor:pointer}
+.row{display:flex;justify-content:center;gap:18px;margin:16px 0;font-size:28px;font-weight:700}
+.cell{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);padding:8px 14px;border-radius:16px}
+.coin{display:inline-block;width:1em;height:1em;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff3b0,#f5b800 60%,#b57d00);border:2px solid #a66f00;box-sizing:border-box;position:relative}
+.coin::after{content:"";position:absolute;inset:22%;border-radius:50%;border:2px solid rgba(166,111,0,.6);box-sizing:border-box}
+.pop{transform:scale(1.35);transition:transform .15s}
+.fly{position:fixed;z-index:9;font-size:28px;pointer-events:none;transition:transform .9s cubic-bezier(.5,-.2,.7,1),opacity .9s}
+#bigstar{font-size:64px;filter:drop-shadow(0 0 16px #ffd54a);animation:tw 1.6s infinite}
+@keyframes tw{50%{transform:scale(1.12) rotate(8deg)}}
+.small{font-size:12px;opacity:.6;margin-top:16px}
+.small a{color:inherit;cursor:pointer;text-decoration:underline}
+
+[hidden]{display:none!important}
+#qhud{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;display:flex;justify-content:space-between;padding:10px 18px;font-size:18px;font-weight:700;z-index:3;text-shadow:0 2px 6px #000;pointer-events:none}
+#quiz{position:fixed;inset:0;overflow-y:auto;touch-action:pan-y;padding:calc(56px + env(safe-area-inset-top,0px)) 16px 40px;display:flex;flex-direction:column;align-items:center;gap:14px;z-index:2;box-sizing:border-box}
+.lights{display:flex;justify-content:space-around;width:min(90vw,420px);margin-bottom:-6px}
+.lights i{width:11px;height:15px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;animation:bl 1.6s infinite}
+.lights i:nth-child(4n+1){background:#ff5a5f}.lights i:nth-child(4n+2){background:#ffd54a}.lights i:nth-child(4n+3){background:#4ade80}.lights i:nth-child(4n){background:#60a5fa}
+.lights i:nth-child(odd){animation-delay:.8s}
+@keyframes bl{50%{opacity:.3;transform:scale(.85)}}
+#dots{display:flex;gap:10px;font-size:22px}
+#dots span{opacity:.35;transition:.3s}#dots .done{opacity:1;filter:drop-shadow(0 0 8px #ffd54a)}#dots .cur{opacity:1;transform:scale(1.25)}
+.stage{width:min(92vw,440px);display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.scroll{background:#fffaf0;color:#4a2a00;border-radius:14px;padding:18px 18px 16px;border:3px solid var(--gold);box-shadow:0 10px 30px rgba(0,0,0,.5);position:relative;line-height:1.5;font-size:17px}
+.scroll::before{content:"🎀";position:absolute;top:-16px;left:50%;transform:translateX(-50%);font-size:28px}
+.scroll h2{margin:4px 0 6px;font-size:19px;color:#a3182a;text-align:center}
+.scroll .hint{margin:0;font-size:13px;opacity:.75;text-align:center}
+.gap{margin:6px 0 0;text-align:center;font-size:22px;color:#a3182a;font-weight:700}
+#list{display:flex;flex-direction:column;gap:10px}
+.tile{display:flex;align-items:stretch;border-radius:14px;overflow:hidden;border:2px solid var(--gold);background:var(--panel);box-shadow:0 4px 14px rgba(0,0,0,.4);position:relative;user-select:none;-webkit-user-select:none}
+.tile:nth-child(odd){background:linear-gradient(135deg,#7a1020,#a3182a)}
+.tile:nth-child(even){background:linear-gradient(135deg,#124a2c,#1c7a46)}
+.tile.drag{z-index:5;box-shadow:0 14px 34px rgba(0,0,0,.7);transition:none;opacity:.96}
+.tile.ok{border-color:#8affb0;box-shadow:0 0 18px rgba(74,222,128,.7)}
+.grip{display:flex;align-items:center;padding:0 12px;font-size:24px;color:var(--gold);cursor:grab;touch-action:none;background:rgba(0,0,0,.22)}
+.tx{flex:1;padding:12px 10px;font-size:15.5px;line-height:1.4}
+.mv{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:6px}
+.mv button{border:0;border-radius:8px;background:rgba(255,255,255,.18);color:#fff;font-size:12px;padding:5px 9px;cursor:pointer}
+#ans{width:100%;box-sizing:border-box;padding:12px;font-size:17px;font-family:inherit;border-radius:14px;border:2px solid var(--gold);background:#fffaf0;color:#3a2300;resize:vertical;min-height:110px}
+.fb{min-height:22px;text-align:center;font-weight:700;font-size:16px;text-shadow:0 2px 8px #000}
+.gold{padding:13px 26px;font-size:19px;font-weight:700;border:0;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;cursor:pointer;font-family:inherit;align-self:center}
+.shake{animation:sh .45s}
+@keyframes sh{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.conf{position:fixed;z-index:30;font-size:24px;pointer-events:none;transition:transform 1.1s cubic-bezier(.2,.7,.3,1),opacity 1.1s}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="qhud" hidden><span id="qn"></span><span id="qs">0 b</span></div>
+<div id="toast"></div>
+<div id="quiz" hidden>
+  <div class="lights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="dots"></div>
+
+  <div class="stage" id="s0" hidden>
+    <div class="scroll"><h2>Seřaď věty do správného pořadí</h2><p class="hint">Přetahuj za ⠿ nebo použij šipky ▲ ▼</p></div>
+    <div id="list"></div>
+    <div class="fb" id="msg0"></div>
+    <button class="gold" id="chk">Zkontrolovat pořadí</button>
+  </div>
+
+  <div class="stage" id="s1" hidden>
+    <div class="scroll"><div id="ftext"></div><p class="gap">„ … “</p></div>
+    <textarea id="ans" rows="4" placeholder="Dopiš, co patří do uvozovek…" autocomplete="off" spellcheck="false"></textarea>
+    <div class="fb" id="msg1"></div>
+    <button class="gold" id="ok">Potvrdit</button>
+  </div>
+</div>
+
+<div class="overlay show" id="start"><div class="card">
+<div id="bigstar">🎄</div>
+<h1>Vánoční puzzle</h1>
+<p>Nejdřív seřadíš čtyři věty do správného pořadí. Potom doplníš čtyři věty, jednu po druhé.</p>
+<p>Dál tě to pustí, až když je všechno správně.</p>
+<button id="go">Hrát</button>
+</div></div>
+
+<div class="overlay" id="locked"><div class="card">
+<div style="font-size:56px">🎁</div>
+<h1>Tohle okénko je zavřené</h1>
+<p id="lp"></p>
+<a href="index.html" style="display:inline-block;margin-top:10px;padding:12px 26px;border-radius:30px;background:linear-gradient(180deg,#ffe27a,#f0a81c);color:#4a2a00;text-decoration:none;font-weight:700">← Domů</a>
+</div></div>
+
+<div class="overlay" id="end"><div class="card">
+<div id="bigstar2" style="font-size:64px;filter:drop-shadow(0 0 16px #ffd54a)">🌟</div>
+<h1 id="endtitle">Dnešní hvězdičku máš :)</h1>
+<p id="endsub">Tvoje body</p>
+<div class="row"><div class="cell"><span class="coin"></span><span id="coinN">0</span></div><div class="cell"><span id="starI">⭐</span><span id="starN">0</span></div></div>
+<p class="small" id="savest"></p>
+<p class="small">Další hvězdička zítra 🎄</p>
+<a href="index.html" style="display:inline-block;margin-top:6px;padding:10px 22px;border-radius:30px;background:rgba(255,255,255,.14);color:#fff;text-decoration:none;font-weight:700">← Domů</a>
+<p class="small"><a id="reset">reset (test)</a></p>
+</div></div>
+
+<script src="advent-db.js"></script>
+<script>
+AdventDB.init().then(function(){
+var DAY=6; // číslo dne adventního kalendáře (index1.html = 1. 12., index2.html = 2. 12. …)
+
+function today(){return AdventDB.today();}
+
+
+var $=function(i){return document.getElementById(i);};
+var cv=$("c"),ctx=cv.getContext("2d"),W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);}
+addEventListener("resize",resize);resize();
+/* ---------- scoreboard ---------- */
+function countUp(el,to,dur,done){var t0=performance.now();(function f(t){var k=Math.min(1,(t-t0)/dur);el.textContent=Math.round(to*k);if(k<1)requestAnimationFrame(f);else if(done)done();})(t0);}
+function flyIcons(html,n,fromEl,toEl,delay,each){
+  var a=fromEl.getBoundingClientRect(),b=toEl.getBoundingClientRect();
+  for(var i=0;i<n;i++)(function(i){setTimeout(function(){
+    var e=document.createElement("div");e.className="fly";e.innerHTML=html;
+    e.style.left=(a.left+a.width/2-14+(Math.random()*60-30))+"px";e.style.top=(a.top+a.height/2-14+(Math.random()*40-20))+"px";
+    document.body.appendChild(e);
+    requestAnimationFrame(function(){requestAnimationFrame(function(){
+      e.style.transform="translate("+(b.left-a.left)+"px,"+(b.top-a.top)+"px) scale(.6)";e.style.opacity=".2";});});
+    setTimeout(function(){e.remove();var p=toEl.parentNode;p.classList.add("pop");setTimeout(function(){p.classList.remove("pop");},150);if(each)each(i);},950);
+  },delay*i);})(i);
+}
+function showBoard(res,animate){
+  $("start").classList.remove("show");$("end").classList.add("show");
+  $("coinN").textContent=animate?0:res.coins;$("starN").textContent=animate?0:res.star;
+  $("endsub").textContent="Dnes jsi nasbíral(a) "+res.score+" bodů";
+  if(!animate){$("endtitle").textContent="Dnešní hvězdičku máš :)";return;}
+  $("endtitle").textContent="Dnešní hvězdičku máš :)";
+  var nIcons=Math.min(res.score,24);
+  setTimeout(function(){
+    flyIcons('<span class="coin"></span>',nIcons,$("bigstar2"),$("coinN"),60,null);
+    countUp($("coinN"),res.coins,Math.max(900,nIcons*60+900));
+    setTimeout(function(){flyIcons("⭐",1,$("bigstar2"),$("starN"),0,function(){$("starN").textContent=1;});},nIcons*60+900);
+  },500);
+}
+$("reset").onclick=function(){AdventDB.update({played:null}).then(function(){location.reload();});};
+
+var tp=today().split("-");
+if(+tp[1]!==12||+tp[2]!==DAY){
+  $("start").classList.remove("show");$("locked").classList.add("show");
+  $("lp").textContent="Tohle okénko patří k "+DAY+". 12. a otevře se jen v ten den.";return;
+}
+AdventDB.onChange(function(){
+  if(running||window.__fin)return;var p=AdventDB.playedToday();
+  if(p&&!$("end").classList.contains("show")&&!$("locked").classList.contains("show"))showBoard(p,false);
+});
+var saved=AdventDB.playedToday();
+if(saved){showBoard(saved,false);return;}
+
+
+/* ---------- hra ---------- */
+var running=false,started=false,busy=false,stage=0,date=today(),tries=0,drag=null,TOTAL=5;
+(function(){var f=[],i;for(i=0;i<70;i++)f.push({x:Math.random(),y:Math.random(),r:1+Math.random()*2.5,s:.02+Math.random()*.05});
+(function loop(){ctx.clearRect(0,0,W,H);ctx.fillStyle="rgba(255,255,255,.8)";
+  f.forEach(function(p,i){p.y+=p.s/60;p.x+=Math.sin(p.y*20+i)*.0003;if(p.y>1){p.y=0;p.x=Math.random();}ctx.beginPath();ctx.arc(p.x*W,p.y*H,p.r,0,6.28);ctx.fill();});
+  requestAnimationFrame(loop);})();})();
+function toast(t){var e=$("toast");e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.opacity=0;},2200);}
+function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function burst(el){
+  var r=el.getBoundingClientRect(),em=["🎉","✨","⭐","🎁","❄️"];
+  for(var i=0;i<22;i++)(function(){var c=document.createElement("div");c.className="conf";c.textContent=em[Math.floor(Math.random()*em.length)];
+    c.style.left=(r.left+r.width/2-12)+"px";c.style.top=(r.top+r.height/2-12)+"px";document.body.appendChild(c);
+    var a=Math.random()*6.28,d=90+Math.random()*150;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){c.style.transform="translate("+Math.cos(a)*d+"px,"+(Math.sin(a)*d-40)+"px) rotate("+Math.random()*360+"deg)";c.style.opacity="0";});});
+    setTimeout(function(){c.remove();},1200);})();
+}
+function norm(s){
+  s=String(s).replace(/[„“”"‚‘’'«»]/g,"").replace(/\s+/g," ").trim();
+  if(IGNORE_CASE)s=s.toLowerCase();
+  if(IGNORE_DIACRITICS)s=s.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(IGNORE_PUNCTUATION)s=s.replace(/[.,;:!?…\-–—()]/g," ").replace(/\s+/g," ").trim();
+  return s;
+}
+
+/* průběh online: quiz/<datum> = {stage, score} */
+function Q(){return (AdventDB.state.quiz||{})[date]||null;}
+function wq(o){var u={};for(var k in o)u["quiz/"+date+"/"+k]=o[k];return AdventDB.update(u);}
+function wqr(o){return wq(o).catch(function(){toast("⚠ Ukládání se nezdařilo, zkouším znovu…");return new Promise(function(r){setTimeout(r,2500);}).then(function(){return wqr(o);});});}
+function fatal(t,m){$("start").classList.remove("show");$("quiz").hidden=true;$("qhud").hidden=true;$("locked").classList.add("show");document.querySelector("#locked h1").textContent=t;$("lp").textContent=m;}
+function setHud(){
+  var q=Q()||{};$("qn").textContent="Krok "+Math.min(stage+1,TOTAL)+" / "+TOTAL;$("qs").textContent=(+q.score||0)+" b";
+  var d="";for(var i=0;i<TOTAL;i++)d+='<span class="'+(i<stage?"done":i===stage?"cur":"")+'">'+(i<stage?"⭐":"🎄")+'</span>';$("dots").innerHTML=d;
+}
+
+/* ---------- krok 0: řazení ---------- */
+function buildSort(){
+  var idx=SORT_TEXTS.map(function(_,i){return i;});
+  do{shuffle(idx);}while(idx.join()===SORT_TEXTS.map(function(_,i){return i;}).join());
+  var list=$("list");list.innerHTML="";
+  idx.forEach(function(i){
+    var d=document.createElement("div");d.className="tile";d.setAttribute("data-i",i);
+    d.innerHTML='<span class="grip">⠿</span><span class="tx"></span><span class="mv"><button class="up" type="button">▲</button><button class="dn" type="button">▼</button></span>';
+    d.querySelector(".tx").textContent=SORT_TEXTS[i];list.appendChild(d);
+  });
+  $("msg0").textContent="";$("s0").hidden=false;
+}
+$("list").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b||busy)return;var t=b.closest(".tile"),l=$("list");
+  if(b.classList.contains("up")&&t.previousElementSibling)l.insertBefore(t,t.previousElementSibling);
+  if(b.classList.contains("dn")&&t.nextElementSibling)l.insertBefore(t.nextElementSibling,t);
+});
+$("list").addEventListener("pointerdown",function(e){
+  var g=e.target.closest(".grip");if(!g||busy)return;
+  drag={el:g.parentNode,y:e.clientY,id:e.pointerId};g.setPointerCapture(e.pointerId);drag.el.classList.add("drag");e.preventDefault();
+});
+$("list").addEventListener("pointermove",function(e){
+  if(!drag||e.pointerId!==drag.id)return;
+  var el=drag.el,GAP=10;el.style.transform="translateY("+(e.clientY-drag.y)+"px)";
+  var r=el.getBoundingClientRect(),c=r.top+r.height/2,n=el.nextElementSibling,p=el.previousElementSibling;
+  if(n){var nr=n.getBoundingClientRect();if(c>nr.top+nr.height/2){el.parentNode.insertBefore(n,el);drag.y+=nr.height+GAP;el.style.transform="translateY("+(e.clientY-drag.y)+"px)";return;}}
+  if(p){var pr=p.getBoundingClientRect();if(c<pr.top+pr.height/2){el.parentNode.insertBefore(el,p);drag.y-=pr.height+GAP;el.style.transform="translateY("+(e.clientY-drag.y)+"px)";}}
+});
+function endDrag(){if(!drag)return;drag.el.style.transform="";drag.el.classList.remove("drag");drag=null;}
+$("list").addEventListener("pointerup",endDrag);$("list").addEventListener("pointercancel",endDrag);
+$("chk").onclick=function(){
+  if(busy)return;
+  var tiles=[].slice.call($("list").children),cur=tiles.map(function(t){return +t.getAttribute("data-i");}).join(),want=SORT_TEXTS.map(function(_,i){return i;}).join();
+  if(cur!==want){
+    tries++;$("msg0").textContent="Ještě to není ono, zkus to přeskládat 🎄";
+    $("list").classList.remove("shake");void $("list").offsetWidth;$("list").classList.add("shake");return;
+  }
+  tiles.forEach(function(t){t.classList.add("ok");});$("msg0").textContent="Správně! 🎉";
+  advance(POINTS_SORT,$("list"));
+};
+
+/* ---------- kroky 1–4: doplňování ---------- */
+function buildFill(st){
+  $("ftext").textContent=STEP_TEXTS[st-1];$("ans").value="";$("msg1").textContent="";$("s1").hidden=false;
+  setTimeout(function(){$("ans").focus();},50);
+}
+function submitFill(){
+  if(busy)return;
+  if(norm($("ans").value)!==norm(RIGHT_ANSWERS[stage-1])){
+    tries++;$("msg1").textContent="Ještě ne, zkus to znovu ✨";
+    $("ans").classList.remove("shake");void $("ans").offsetWidth;$("ans").classList.add("shake");return;
+  }
+  $("msg1").textContent="Správně! 🎉";advance(POINTS_STEP,$("ans"));
+}
+$("ok").onclick=submitFill;
+$("ans").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submitFill();}});
+
+function advance(pt,el){
+  busy=true;burst(el);var q=Q()||{},sc=(+q.score||0)+pt,next=stage+1;
+  setTimeout(function(){
+    wqr({stage:next,score:sc}).then(function(){busy=false;enter(next);});
+  },700);
+}
+function enter(st){
+  stage=st;tries=0;setHud();$("s0").hidden=true;$("s1").hidden=true;$("quiz").scrollTop=0;
+  if(st===0)buildSort();else if(st<=4)buildFill(st);else finish();
+}
+
+/* ---------- konec: atomický zápis výsledku ---------- */
+function finish(){
+  window.__fin=true;$("quiz").hidden=true;$("qhud").hidden=true;
+  function setSave(t,col){var e=$("savest");if(e){e.textContent=t;e.style.color=col||"";}}
+  var q=Q()||{},score=+q.score||0,res={id:Math.random().toString(36).slice(2)+Date.now().toString(36),date:date,score:score,coins:score,star:1};
+  var ps=AdventDB.playedToday();
+  if(ps){showBoard(ps,false);setSave("ℹ Dnes už bylo dohráno na jiném zařízení.");return;}
+  var u={played:res};
+  u["hist/"+date+"/score"]={".sv":{"increment":score}};u["hist/"+date+"/coins"]={".sv":{"increment":score}};u["hist/"+date+"/star"]=1;
+  u["quiz/"+date+"/done"]=res.id;
+  setTimeout(function(){setSave("⏳ Ukládám online…");},750);
+  (function sv(){
+    AdventDB.refresh().then(function(){
+      var p=AdventDB.playedToday();
+      if(p&&p.id===res.id){setSave("✓ Uloženo online","#8affb0");return;}
+      if(p){setSave("ℹ Dnes už bylo dohráno na jiném zařízení.");return;}
+      return AdventDB.update(u).then(function(){setSave("✓ Uloženo online","#8affb0");});
+    }).catch(function(){setSave("⚠ Uložení se nezdařilo, zkouším znovu…","#ff8a8a");setTimeout(sv,3000);});
+  })();
+  setTimeout(function(){showBoard(res,true);},400);
+}
+
+/* změna z jiného zařízení */
+AdventDB.onChange(function(){
+  if(!started||busy||window.__fin||drag)return;var q=Q();if(!q||q.done)return;
+  if((+q.stage||0)!==stage)enter(+q.stage||0);
+});
+
+/* start */
+if(SORT_TEXTS.length!==4||STEP_TEXTS.length!==4||RIGHT_ANSWERS.length!==4){
+  fatal("Chyba v nastavení","V nastavení nahoře v index6.html musí být přesně 4 texty k řazení, 4 zadání a 4 správné odpovědi.");return;
+}
+var q0=Q();if(q0&&+q0.stage>0)$("go").textContent="Pokračovat";
+$("go").onclick=function(){
+  $("start").classList.remove("show");
+  var go=function(){started=true;$("quiz").hidden=false;$("qhud").hidden=false;enter(+(Q()||{}).stage||0);};
+  if(Q()){go();return;}
+  wqr({stage:0,score:0,done:null}).then(go);
+};
+}).catch(function(){
+  var d=document.getElementById("start");if(d)d.classList.remove("show");
+  document.getElementById("locked").classList.add("show");
+  document.querySelector("#locked h1").textContent="Nelze se připojit";
+  document.getElementById("lp").textContent="Nepodařilo se spojit s online databází"+(AdventDB.error?" ("+AdventDB.error+")":"")+". Zkontroluj připojení a obnov stránku.";
+});
+</script>
+</body>
+</html>a
