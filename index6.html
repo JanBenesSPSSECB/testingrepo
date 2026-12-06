@@ -30,7 +30,7 @@ var RIGHT_ANSWERS=[
   "uslyším ptáčky, u souseda kráká vrána.",
   "přišla na svět, ještě úplně maličká."
 ];
-var POINTS_SORT=10, POINTS_STEP=10;      // body za seřazení a za každé doplnění
+var POINTS_SORT=30, POINTS_STEP=30;      // coiny za seřazení a za každé správné doplnění (na konci +1 hvězdička)
 var IGNORE_CASE=true;                    // true = nezáleží na velikosti písmen
 var IGNORE_DIACRITICS=false;             // true = nezáleží na háčcích a čárkách (š = s)
 var IGNORE_PUNCTUATION=true;             // true = nezáleží na tečkách, čárkách apod.
@@ -150,7 +150,7 @@ button{margin-top:14px;padding:12px 26px;font-size:18px;font-weight:700;border:0
 
 <script src="advent-db.js"></script>
 <script>
-AdventDB.init().then(function(){
+(function(){
 var DAY=6; // číslo dne adventního kalendáře (index1.html = 1. 12., index2.html = 2. 12. …)
 
 function today(){return AdventDB.today();}
@@ -194,11 +194,13 @@ if(+tp[1]!==12||+tp[2]!==DAY){
   $("lp").textContent="Tohle okénko patří k "+DAY+". 12. a otevře se jen v ten den.";return;
 }
 AdventDB.onChange(function(){
-  if(running||window.__fin)return;var p=AdventDB.playedToday();
+  if(running||started||window.__fin)return;var p=AdventDB.playedToday();
   if(p&&!$("end").classList.contains("show")&&!$("locked").classList.contains("show"))showBoard(p,false);
 });
 var saved=AdventDB.playedToday();
 if(saved){showBoard(saved,false);return;}
+/* databáze se jen na pozadí zeptá, jestli už se dnes hrálo – hra na ní NEZÁVISÍ */
+AdventDB.init().then(function(){var p=AdventDB.playedToday();if(p&&!started&&!window.__fin)showBoard(p,false);}).catch(function(){});
 
 
 /* ---------- hra ---------- */
@@ -225,13 +227,10 @@ function norm(s){
   return s;
 }
 
-/* průběh online: quiz/<datum> = {stage, score} */
-function Q(){return (AdventDB.state.quiz||{})[date]||null;}
-function wq(o){var u={};for(var k in o)u["quiz/"+date+"/"+k]=o[k];return AdventDB.update(u);}
-function wqr(o){return wq(o).catch(function(){toast("⚠ Ukládání se nezdařilo, zkouším znovu…");return new Promise(function(r){setTimeout(r,2500);}).then(function(){return wqr(o);});});}
+var S={stage:0,score:0};   // průběh hry je jen v paměti stránky
 function fatal(t,m){$("start").classList.remove("show");$("quiz").hidden=true;$("qhud").hidden=true;$("locked").classList.add("show");document.querySelector("#locked h1").textContent=t;$("lp").textContent=m;}
 function setHud(){
-  var q=Q()||{};$("qn").textContent="Krok "+Math.min(stage+1,TOTAL)+" / "+TOTAL;$("qs").textContent=(+q.score||0)+" b";
+  $("qn").textContent="Krok "+Math.min(stage+1,TOTAL)+" / "+TOTAL;$("qs").textContent=S.score+" coins";
   var d="";for(var i=0;i<TOTAL;i++)d+='<span class="'+(i<stage?"done":i===stage?"cur":"")+'">'+(i<stage?"⭐":"🎄")+'</span>';$("dots").innerHTML=d;
 }
 
@@ -293,66 +292,46 @@ $("ok").onclick=submitFill;
 $("ans").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();submitFill();}});
 
 function advance(pt,el){
-  busy=true;burst(el);var q=Q()||{},sc=(+q.score||0)+pt,next=stage+1;
-  setTimeout(function(){
-    wqr({stage:next,score:sc}).then(function(){busy=false;enter(next);});
-  },700);
+  busy=true;burst(el);
+  setTimeout(function(){S.score+=pt;S.stage=stage+1;busy=false;enter(S.stage);},700);
 }
 function enter(st){
   stage=st;tries=0;setHud();$("s0").hidden=true;$("s1").hidden=true;$("quiz").scrollTop=0;
   if(st===0)buildSort();else if(st<=4)buildFill(st);else finish();
 }
 
-/* ---------- konec: atomický zápis výsledku ---------- */
+/* ---------- konec: JEDINÝ zápis do databáze (coiny + hvězdička) ---------- */
 function finish(){
   window.__fin=true;$("quiz").hidden=true;$("qhud").hidden=true;
-  function setSave(t,col){var e=$("savest");if(e){e.textContent=t;e.style.color=col||"";}}
-  var q=Q()||{},score=+q.score||0,res={id:Math.random().toString(36).slice(2)+Date.now().toString(36),date:date,score:score,coins:score,star:1};
-  var ps=AdventDB.playedToday();
-  if(ps){showBoard(ps,false);setSave("ℹ Dnes už bylo dohráno na jiném zařízení.");return;}
+  var fin=false;
+  function setSave(t,col,final){if(final)fin=true;else if(fin)return;var e=$("savest");if(e){e.textContent=t;e.style.color=col||"";}}
+  var score=S.score,res={id:Math.random().toString(36).slice(2)+Date.now().toString(36),date:date,score:score,coins:score,star:1};
   var u={played:res};
   u["hist/"+date+"/score"]={".sv":{"increment":score}};u["hist/"+date+"/coins"]={".sv":{"increment":score}};u["hist/"+date+"/star"]=1;
-  u["quiz/"+date+"/done"]=res.id;
   setTimeout(function(){setSave("⏳ Ukládám online…");},750);
   (function sv(){
-    AdventDB.refresh().then(function(){
+    AdventDB.refresh().catch(function(){}).then(function(){
       var p=AdventDB.playedToday();
-      if(p&&p.id===res.id){setSave("✓ Uloženo online","#8affb0");return;}
-      if(p){setSave("ℹ Dnes už bylo dohráno na jiném zařízení.");return;}
-      return AdventDB.update(u).then(function(){setSave("✓ Uloženo online","#8affb0");});
-    }).catch(function(){setSave("⚠ Uložení se nezdařilo, zkouším znovu…","#ff8a8a");setTimeout(sv,3000);});
+      if(p&&p.id===res.id){setSave("✓ Uloženo online","#8affb0",true);return;}
+      if(p){setSave("ℹ Dnes už bylo dohráno na jiném zařízení, nic se nepřičetlo.","",true);return;}
+      return AdventDB.update(u).then(function(){setSave("✓ Uloženo online","#8affb0",true);});
+    }).catch(function(e){setSave("⚠ Uložení se nezdařilo ("+((e&&e.message)||e)+"), zkouším znovu… Nezavírej stránku.","#ff8a8a");setTimeout(sv,3000);});
   })();
   setTimeout(function(){showBoard(res,true);},400);
 }
 
-/* změna z jiného zařízení */
-AdventDB.onChange(function(){
-  if(!started||busy||window.__fin||drag)return;var q=Q();if(!q||q.done)return;
-  if((+q.stage||0)!==stage)enter(+q.stage||0);
-});
-
 /* start */
 function okArr(a){return Array.isArray(a)&&a.length===4&&a.every(function(x){return typeof x==="string"&&x.trim();});}
 if(typeof SORT_TEXTS==="undefined"||typeof STEP_TEXTS==="undefined"||typeof RIGHT_ANSWERS==="undefined"){
-  fatal("Chyba v nastavení textů","Nahoře v index6.html je v nastavení chyba v zápisu. Nejčastěji chybí čárka na konci řádku mezi texty, nebo jsou uvnitř textu rovné uvozovky (místo nich piš „ “). Detail: "+(window.__errs&&window.__errs[0]||"neznámý")+"");return;
+  fatal("Chyba v nastavení textů","Nahoře v index6.html je v nastavení chyba v zápisu. Nejčastěji chybí čárka na konci řádku mezi texty, nebo jsou uvnitř textu rovné uvozovky (místo nich piš „ “). Detail: "+(window.__errs&&window.__errs[0]||"neznámý"));return;
 }
 if(!okArr(SORT_TEXTS)||!okArr(STEP_TEXTS)||!okArr(RIGHT_ANSWERS)){
   fatal("Chyba v nastavení textů","V nastavení nahoře v index6.html musí být přesně 4 neprázdné texty k řazení, 4 zadání a 4 správné odpovědi.");return;
 }
-var q0=Q();if(q0&&+q0.stage>0)$("go").textContent="Pokračovat";
 $("go").onclick=function(){
-  $("start").classList.remove("show");
-  var go=function(){started=true;$("quiz").hidden=false;$("qhud").hidden=false;enter(+(Q()||{}).stage||0);};
-  if(Q()){go();return;}
-  wqr({stage:0,score:0,done:null}).then(go);
+  $("start").classList.remove("show");started=true;$("quiz").hidden=false;$("qhud").hidden=false;enter(0);
 };
-}).catch(function(err){
-  var d=document.getElementById("start");if(d)d.classList.remove("show");
-  document.getElementById("locked").classList.add("show");
-  var dbOk=AdventDB.ready;
-  document.querySelector("#locked h1").textContent=dbOk?"Chyba na stránce":"Nelze se připojit";
-  document.getElementById("lp").textContent=dbOk?"Databáze funguje, ale na stránce nastala chyba: "+((err&&err.message)||err):"Nepodařilo se spojit s online databází"+(AdventDB.error?" ("+AdventDB.error+")":"")+". Zkontroluj připojení a obnov stránku.";
-});
+})();
 </script>
 </body>
 </html>
