@@ -7,7 +7,22 @@ var A={ready:false,online:false,error:"",offset:0,state:{hist:{},adj:{coins:0,st
 var listeners=[],listening=false,seq=0,applied=0;
 
 function norm(v){v=v||{};var a=v.adj||{};return{hist:v.hist||{},adj:{coins:+a.coins||0,stars:+a.stars||0},played:v.played||null,gift:v.gift||null,quiz:v.quiz||{}};}
-function http(url,opt){return fetch(url,opt).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();});}
+function http(url,opt){
+  return fetch(url,opt).then(function(r){
+    if(!r.ok){var e=new Error("HTTP "+r.status);e.status=r.status;throw e;}
+    return r.json();
+  },function(){var e=new Error("síť");e.net=true;throw e;});
+}
+function explain(e){
+  if(e.net)return "spojení se nepodařilo (offline, VPN/blokování reklam nebo špatná adresa databáze)";
+  switch(e.status){
+    case 401:case 403:return "databáze odmítla přístup – zkontroluj Rules ve Firebase (HTTP "+e.status+")";
+    case 404:return "databáze na této adrese neexistuje – zkontroluj DB_URL (HTTP 404)";
+    case 423:return "databáze je zamčená nebo vypnutá (HTTP 423) – zkontroluj Firebase konzoli";
+    case 429:return "příliš mnoho požadavků (HTTP 429)";
+  }
+  return e.message||"neznámá chyba";
+}
 function pragueDate(ms){
   var o={};new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Prague",year:"numeric",month:"numeric",day:"numeric"})
     .formatToParts(new Date(ms)).forEach(function(p){o[p.type]=p.value;});
@@ -24,7 +39,7 @@ function pull(){
   return http(NODE,{cache:"no-store"}).then(function(v){if(my>=applied){applied=my;A.state=norm(v);}});
 }
 A.refresh=function(){
-  return pull().then(function(){A.online=true;notify();},function(e){if(A.online){A.online=false;notify();}throw e;});
+  return pull().then(function(){A.online=true;A.error="";notify();},function(e){A.error=explain(e);if(A.online){A.online=false;notify();}throw e;});
 };
 /* zápis jednotlivých položek (multi-path PATCH): {"hist/2026-12-2":{…}, "played":null, "adj/coins":5}
    Hodnota {".sv":{"increment":N}} je atomické přičtení na serveru (bezpečné při více zařízeních). */
@@ -45,7 +60,7 @@ A.init=function(){
     .then(function(){return http(CLOCK,{cache:"no-store"});})
     .then(function(ms){if(typeof ms!=="number")throw new Error("neplatný čas serveru");A.offset=ms-Date.now();return pull();})
     .then(function(){A.ready=true;A.online=true;A.error="";listen();})
-    .catch(function(e){A.error=e.message||"chyba";throw e;});
+    .catch(function(e){A.error=explain(e);throw e;});
 };
 window.AdventDB=A;
 })();
