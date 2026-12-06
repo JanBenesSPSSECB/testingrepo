@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Vánoční puzzle</title>
+<script>window.__errs=[];addEventListener("error",function(e){window.__errs.push(e.message+(e.lineno?" (řádek "+e.lineno+")":""));});</script>
 
 <script>
 /* ======================= NASTAVENÍ – sem přepiš texty a správné odpovědi =======================
@@ -12,22 +13,22 @@
    3) RIGHT_ANSWERS   = 4 správné odpovědi (uživatel je musí dopsat do „uvozovek“), alespoň 10 slov.
    Pořadí odpovědí odpovídá pořadí zadání (1. odpověď patří k 1. zadání atd.).                      */
 var SORT_TEXTS=[
-"A jsme domaaa!"
-"Už zbývá jen sedm dní,"
-"To se vám takhle probudím"
-"Byla jednou jedna holčička"
+  "A jsme domaaa!",
+  "Už zbývá jen sedm dní,",
+  "To se vám takhle probudím",
+  "Byla jednou jedna holčička"
 ];
 var STEP_TEXTS=[
-  "A jsme domaaa! ..."
-"Už zbývá jen sedm dní, ..."
-"To se vám takhle probudím..."
-"Byla jednou jedna holčička..."
+  "A jsme domaaa! ...",
+  "Už zbývá jen sedm dní, ...",
+  "To se vám takhle probudím...",
+  "Byla jednou jedna holčička..."
 ];
 var RIGHT_ANSWERS=[
-"Toho jsi si již určitě dobře vědoma."
-"neb pak vše bude legální"
-"uslyším ptáčky, u souseda kráká vrána."
-"přišla na svět, ještě úplně maličká."
+  "Toho jsi si již určitě dobře vědoma.",
+  "neb pak vše bude legální",
+  "uslyším ptáčky, u souseda kráká vrána.",
+  "přišla na svět, ještě úplně maličká."
 ];
 var POINTS_SORT=10, POINTS_STEP=10;      // body za seřazení a za každé doplnění
 var IGNORE_CASE=true;                    // true = nezáleží na velikosti písmen
@@ -331,8 +332,12 @@ AdventDB.onChange(function(){
 });
 
 /* start */
-if(SORT_TEXTS.length!==4||STEP_TEXTS.length!==4||RIGHT_ANSWERS.length!==4){
-  fatal("Chyba v nastavení","V nastavení nahoře v index6.html musí být přesně 4 texty k řazení, 4 zadání a 4 správné odpovědi.");return;
+function okArr(a){return Array.isArray(a)&&a.length===4&&a.every(function(x){return typeof x==="string"&&x.trim();});}
+if(typeof SORT_TEXTS==="undefined"||typeof STEP_TEXTS==="undefined"||typeof RIGHT_ANSWERS==="undefined"){
+  fatal("Chyba v nastavení textů","Nahoře v index6.html je v nastavení chyba v zápisu. Nejčastěji chybí čárka na konci řádku mezi texty, nebo jsou uvnitř textu rovné uvozovky (místo nich piš „ “). Detail: "+(window.__errs&&window.__errs[0]||"neznámý")+"");return;
+}
+if(!okArr(SORT_TEXTS)||!okArr(STEP_TEXTS)||!okArr(RIGHT_ANSWERS)){
+  fatal("Chyba v nastavení textů","V nastavení nahoře v index6.html musí být přesně 4 neprázdné texty k řazení, 4 zadání a 4 správné odpovědi.");return;
 }
 var q0=Q();if(q0&&+q0.stage>0)$("go").textContent="Pokračovat";
 $("go").onclick=function(){
@@ -341,12 +346,13 @@ $("go").onclick=function(){
   if(Q()){go();return;}
   wqr({stage:0,score:0,done:null}).then(go);
 };
-}).catch(function(){
+}).catch(function(err){
   var d=document.getElementById("start");if(d)d.classList.remove("show");
   document.getElementById("locked").classList.add("show");
-  document.querySelector("#locked h1").textContent="Nelze se připojit";
-  document.getElementById("lp").textContent="Nepodařilo se spojit s online databází"+(AdventDB.error?" ("+AdventDB.error+")":"")+". Zkontroluj připojení a obnov stránku.";
+  var dbOk=AdventDB.ready;
+  document.querySelector("#locked h1").textContent=dbOk?"Chyba na stránce":"Nelze se připojit";
+  document.getElementById("lp").textContent=dbOk?"Databáze funguje, ale na stránce nastala chyba: "+((err&&err.message)||err):"Nepodařilo se spojit s online databází"+(AdventDB.error?" ("+AdventDB.error+")":"")+". Zkontroluj připojení a obnov stránku.";
 });
 </script>
 </body>
-</html>a
+</html>
